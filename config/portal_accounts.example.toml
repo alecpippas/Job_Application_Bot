@@ -1,0 +1,19 @@
+[default]
+username = "your-username"
+email = "you@example.com"
+password = "REPLACE_ME"
+
+[portals.greenhouse]
+username = ""
+email = ""
+password = ""
+
+[portals.lever]
+username = ""
+email = ""
+password = ""
+
+[portals.ashby]
+username = ""
+email = ""
+password = ""

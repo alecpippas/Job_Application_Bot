@@ -1,0 +1,21 @@
+config/*.local.toml
+config/*.local.yaml
+config/*.local.json
+
+# Local runtime artifacts
+artifacts/
+tmp/
+.pytest_cache/
+playwright-report/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# Frontend
+node_modules/
+dist/

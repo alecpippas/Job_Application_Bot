@@ -1,0 +1,9 @@
+[openai]
+api_key = "REPLACE_ME"
+model_reasoning = "gpt-4.1-mini"
+model_vision = "gpt-4.1"
+
+[runtime]
+max_concurrent_runs = 2
+per_domain_delay_ms = 1200
+checkpoint_every_action = true

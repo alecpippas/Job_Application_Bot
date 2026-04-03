@@ -1,0 +1,12 @@
+[identity]
+first_name = "First"
+last_name = "Last"
+email = "you@example.com"
+phone = "+1-555-555-5555"
+location = "City, State"
+
+[preferences]
+titles = ["Software Engineer", "Full Stack Engineer"]
+locations = ["Remote", "City, State"]
+experience_level = "mid"
+remote_only = false
