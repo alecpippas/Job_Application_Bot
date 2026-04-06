@@ -45,6 +45,7 @@ This document is informative for:
 - API may map multiple codes to one HTTP status; code granularity must stay specific.
 - Runtime and event logs SHOULD include both `error_code` and contextual details.
 - User-visible messages are derived from code plus context and may vary by surface.
+- New codes MUST be additive; renames are breaking changes.
 
 ## Family Prefixes
 
@@ -144,6 +145,31 @@ This document is informative for:
 | `RATE_LIMIT_DISCOVERY_COOLDOWN` | Discovery rejected due to cooldown policy | yes | 429 |
 | `RATE_LIMIT_DOMAIN_THROTTLED` | Domain-level pacing limit reached | yes | 429 |
 | `SYSTEM_INTERNAL_ERROR` | Unhandled internal error fallback | yes | 500 |
+
+## Runtime State and Transition Mapping (M1)
+
+| Runtime condition | Required / preferred code |
+| --- | --- |
+| invalid transition request from API or runtime | `RUN_TRANSITION_FORBIDDEN` |
+| start requested from non-startable state | `RUN_INVALID_START_STATE` |
+| resume requested while manual tasks unresolved | `MANUAL_TASKS_UNRESOLVED` |
+| resume requested without valid checkpoint | `RUN_CHECKPOINT_MISSING` |
+| pause due to low confidence | `LLM_LOW_CONFIDENCE` |
+| pause due to MFA/manual auth | `AUTH_MFA_REQUIRED` |
+| pause due to CAPTCHA detection | `CAPTCHA_DETECTED` or `CAPTCHA_UNSUPPORTED_TYPE` |
+| terminal run failure after unrecoverable runtime error | underlying domain code or `SYSTEM_INTERNAL_ERROR` |
+
+## Event Usage Rules
+
+- Event payloads with `severity=error` MUST include one code from this document.
+- `state_transitioned` events MAY include `error_code` when transition is into `paused` or `failed`.
+- `run_failed` events MUST include one canonical code and failure summary context.
+
+## Reserved Prefixes and Extension Policy
+
+- Prefixes in this document are reserved for shared cross-layer use.
+- Portal-specific subcodes are allowed in later milestones only if they preserve the top-level family prefix and do not replace canonical generic codes.
+- Deprecated codes SHOULD remain parseable and map to a current canonical replacement during migration windows.
 
 ## Producer Guidance
 

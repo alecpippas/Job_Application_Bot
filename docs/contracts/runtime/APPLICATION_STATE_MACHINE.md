@@ -6,26 +6,26 @@ Define the lifecycle states and legal transitions for application execution runs
 
 ## Status
 
-- Current status: `Draft`
+- Current status: `Approved (Milestone 1 baseline)`
 - Primary drafting owner: browser automation builder agent
 - Review partners: backend/data agent, frontend agent, infra/QA agent
 - Reconciliation owner: planner/reviewer agent
 
 ## Scope
 
-This document covers:
+This document is normative for:
 
-- state names
-- transition rules
-- terminal and non-terminal semantics
-- pause and resume conditions
-- failure and cancellation semantics
+- top-level run lifecycle states
+- legal and illegal transitions
+- transition triggers and owners
+- terminal-state behavior
+- pause reason semantics
 
-This document does not yet define:
+This document is informative for:
 
-- every implementation callback
-- retry algorithm internals
-- every sub-state or transient action detail
+- internal callback ordering inside each transition
+- retry/backoff internals
+- UI styling for each state
 
 ## Related Documents
 
@@ -47,10 +47,10 @@ This document does not yet define:
 - Every transition must have an explicit trigger and owner.
 - Pause reasons should be represented separately from the top-level state name.
 - Terminal states should not transition back to active states without creating a new run or an explicit recovery rule.
+- All state changes SHOULD emit `state_transitioned` events.
+- All transition failures MUST use canonical `RUN_*` or domain-specific error codes.
 
 ## Required Top-Level States
-
-The initial draft should define semantics for:
 
 - `queued`
 - `running`
@@ -59,33 +59,173 @@ The initial draft should define semantics for:
 - `failed`
 - `cancelled`
 
-## Required Transition Sections
+## State Definitions
 
-The browser automation builder agent should define:
+### `queued` (non-terminal)
 
-1. entry conditions for each state
-2. allowed outgoing transitions
-3. forbidden transitions
-4. event emission expectations
-5. API-visible status mapping
-6. terminal-state rules
+- Entry conditions:
+  - Run record created and validated.
+  - Required `job_id`, `application_id`, `profile_snapshot_ref`, and `resume_version_id` are present.
+- Allowed outgoing transitions:
+  - `queued -> running` (runtime worker starts execution)
+  - `queued -> cancelled` (operator cancels before start)
+- Forbidden transitions:
+  - `queued -> submitted`
+  - `queued -> failed` without at least one attempted start
+- Event expectations:
+  - `run_created`
+  - `state_transitioned` to `queued`
+- API-visible mapping:
+  - `ApplicationRun.status=queued`
+
+### `running` (non-terminal)
+
+- Entry conditions:
+  - Prior state is `queued` or `paused`.
+  - Checkpoint/session prerequisites satisfied when resuming.
+- Allowed outgoing transitions:
+  - `running -> paused`
+  - `running -> submitted`
+  - `running -> failed`
+  - `running -> cancelled`
+- Forbidden transitions:
+  - `running -> queued`
+- Event expectations:
+  - repeated `page_observed`, `action_*`, and optional `llm_decision_made`
+  - `state_transitioned` on entry and exit
+- API-visible mapping:
+  - `ApplicationRun.status=running`
+
+### `paused` (non-terminal)
+
+- Entry conditions:
+  - Runtime cannot continue safely or operator requested stop.
+  - `pause_reason` MUST be populated.
+- Allowed outgoing transitions:
+  - `paused -> running` (resume with satisfied prerequisites)
+  - `paused -> failed` (manual resolution impossible or expiration)
+  - `paused -> cancelled` (operator aborts)
+- Forbidden transitions:
+  - `paused -> queued`
+  - `paused -> submitted`
+- Event expectations:
+  - `run_paused`
+  - optional `manual_task_created`
+  - `state_transitioned`
+- API-visible mapping:
+  - `ApplicationRun.status=paused`
+  - `pause_reason` surfaced to operator
+
+### `submitted` (terminal)
+
+- Entry conditions:
+  - Runtime verified submission postcondition (not just button click).
+  - Confirmation evidence captured (URL/text/artifact).
+- Allowed outgoing transitions:
+  - none
+- Forbidden transitions:
+  - all transitions out of `submitted`
+- Event expectations:
+  - `run_submitted`
+  - `state_transitioned`
+- API-visible mapping:
+  - `ApplicationRun.status=submitted`
+  - `ended_at` MUST be set
+
+### `failed` (terminal)
+
+- Entry conditions:
+  - Runtime determined run cannot continue.
+  - `failure_code` SHOULD be populated.
+- Allowed outgoing transitions:
+  - none
+- Forbidden transitions:
+  - all transitions out of `failed`
+- Event expectations:
+  - `run_failed`
+  - `state_transitioned`
+- API-visible mapping:
+  - `ApplicationRun.status=failed`
+  - `ended_at` MUST be set
+
+### `cancelled` (terminal)
+
+- Entry conditions:
+  - Operator or policy cancellation for non-terminal run.
+- Allowed outgoing transitions:
+  - none
+- Forbidden transitions:
+  - all transitions out of `cancelled`
+- Event expectations:
+  - `run_cancelled`
+  - `state_transitioned`
+- API-visible mapping:
+  - `ApplicationRun.status=cancelled`
+  - `ended_at` MUST be set
+
+## Legal Transition Matrix
+
+| From | To | Allowed | Trigger | Owner | Canonical failure code when rejected |
+| --- | --- | --- | --- | --- | --- |
+| `queued` | `running` | yes | worker claims run | runtime coordinator | `RUN_INVALID_START_STATE` |
+| `queued` | `cancelled` | yes | operator cancel | API/runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
+| `running` | `paused` | yes | blocker detected or operator pause | runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
+| `running` | `submitted` | yes | submission verified | runtime verifier | `RUN_TRANSITION_FORBIDDEN` |
+| `running` | `failed` | yes | unrecoverable failure | runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
+| `running` | `cancelled` | yes | operator/policy cancel | API/runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
+| `paused` | `running` | yes | resume with prerequisites met | runtime coordinator | `MANUAL_TASKS_UNRESOLVED` / `RUN_CHECKPOINT_MISSING` |
+| `paused` | `failed` | yes | resume timeout or unrecoverable block | runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
+| `paused` | `cancelled` | yes | operator cancel | API/runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
+| terminal (`submitted`,`failed`,`cancelled`) | any non-terminal | no | n/a | n/a | `RUN_TRANSITION_FORBIDDEN` |
 
 ## Pause and Recovery Rules
 
-The draft should explicitly distinguish:
+### Pause reason taxonomy
 
-- user-requested pause
-- low-confidence pause
-- manual-auth pause
-- captcha/manual-task pause
-- recovery-failed pause
+- `user_requested`: explicit operator action.
+- `low_confidence`: planner confidence below threshold; includes `LLM_LOW_CONFIDENCE`.
+- `manual_auth`: MFA/login gate requires operator action; includes `AUTH_MFA_REQUIRED`.
+- `captcha`: unsupported/high-risk challenge or solve failure.
+- `recovery_failed`: automated recovery exhausted.
+- `rate_limited`: domain/global policy blocked continued execution.
+
+### Resume prerequisites
+
+- A valid checkpoint exists for current `run_id`.
+- All required manual tasks for the run are resolved.
+- Required session/auth preconditions are satisfied.
+- Resume from `paused` only.
+
+### Failure vs pause
+
+- Use `paused` when human action can realistically unblock run.
+- Use `failed` when continuation is not safe or not possible within runtime policy.
+
+## Terminal-State Rules
+
+- Terminal states are immutable in M1.
+- Retrying after terminal state MUST create a new `application_run` record.
+- Terminal transition MUST set `ended_at`.
+
+## Event Emission Requirements
+
+- Every successful transition MUST emit `state_transitioned` with `from_state` and `to_state`.
+- Entering `paused` MUST emit `run_paused` with `pause_reason`.
+- Entering `failed` SHOULD emit failure context with canonical `error_code`.
+- Entering `submitted` MUST include confirmation evidence reference in payload.
+
+## API and DB Consistency Rules
+
+- `application_runs.status` and API `ApplicationRun.status` MUST always be this state-machine value.
+- `applications.status` may be a projection but MUST remain consistent (`in_progress` corresponds to run `running`/`paused`).
+- Transition validation failures MUST surface as `409` with `RUN_TRANSITION_FORBIDDEN` unless a more specific code applies.
 
 ## Open Questions
 
-- Should `submitted` mean the portal accepted the submission request, or only that a confirmation condition was verified?
-- Do we need `completed` separate from `submitted`, or is confirmation data enough?
-- Should `failed` capture both permanent and retryable failures, with recoverability represented elsewhere?
+- Should we add a non-terminal `awaiting_rate_limit_window` in M2, or keep rate-limit handling inside `paused` with `pause_reason=rate_limited`?
+- Should `applications.status` gain a distinct `in_review` projection for paused runs in M2 UI flows?
 
 ## Change Log
 
 - Milestone 1 structure seeded by planner/reviewer agent.
+- Milestone 1 baseline completed with legal transition matrix, pause taxonomy, and event/API/DB consistency requirements.
