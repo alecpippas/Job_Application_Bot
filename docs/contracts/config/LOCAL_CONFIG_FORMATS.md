@@ -6,25 +6,23 @@ Define the local-only configuration files used for credentials, applicant profil
 
 ## Status
 
-- Current status: `Draft`
+- Current status: `Approved (Milestone 1 baseline)`
 - Primary drafting owner: backend/data agent
 - Review partners: browser automation builder agent and infra/QA agent
 - Reconciliation owner: planner/reviewer agent
 
 ## Scope
 
-This document covers:
+This document is normative for:
 
-- supported local config files
-- required top-level sections
-- naming rules for keys
-- secret-handling boundaries
+- local config file names and required sections
+- key-level shape requirements for M1
+- secret-handling boundaries and validation requirements
 
-This document does not yet define:
+This document is informative for:
 
-- every field for every file
-- config validation implementation details
-- migration strategy between versions
+- OS-specific file permission commands
+- future schema evolution/migration strategy
 
 ## Related Documents
 
@@ -46,53 +44,267 @@ This document does not yet define:
 - `.example.toml` files are checked in
 - no secrets are stored in docs or committed files
 - runtime code should fail clearly when required local files are missing
+- all config files SHOULD include a `schema_version` integer
+
+## Canonical File Set (M1)
+
+- `config/portal_accounts.local.toml` (required for runtime login automation)
+- `config/profile.local.toml` (required bootstrap profile values)
+- `config/runtime.local.toml` (required runtime tuning and model settings)
+- `config/*.example.toml` mirrors for onboarding (no secrets)
+
+## Validation Failure Behavior
+
+- Missing required file: raise `CONFIG_FILE_MISSING`.
+- TOML parse failure: raise `CONFIG_PARSE_ERROR`.
+- Missing required key: raise `CONFIG_REQUIRED_KEY_MISSING`.
+- Unsupported enum value: raise `CONFIG_INVALID_VALUE`.
+- Secret accidentally placed in an example file: CI/lint should fail with `CONFIG_SECRET_IN_TEMPLATE`.
 
 ## Required Config Files
 
 ### `config/portal_accounts.local.toml`
 
-The draft should define:
+#### Purpose
 
-- default credential keys
-- per-portal override structure
-- optional MFA-related fields
-- safe handling rules for session-related references
+Provide login credentials and account-level portal overrides. This is the only config file intended to contain passwords.
+
+#### Required top-level keys
+
+- `schema_version` (int)
+- `defaults` (table)
+- `portals` (table of subtables)
+
+#### `defaults` required keys
+
+- `username` (string, may be blank if email is used)
+- `email` (string, may be blank if username is used)
+- `password` (string, secret)
+
+#### `defaults` optional keys
+
+- `mfa_mode` (`none` | `totp` | `manual`)
+- `totp_secret` (string, secret; only when `mfa_mode = "totp"`)
+- `account_label` (string)
+
+#### `portals.<portal_key>` required keys
+
+- `enabled` (bool)
+
+#### `portals.<portal_key>` optional keys
+
+- `username`, `email`, `password` (override defaults)
+- `mfa_mode`, `totp_secret`
+- `login_url` (string URL)
+- `account_label` (string)
+- `notes` (string)
+
+#### Portal key rules
+
+- `<portal_key>` MUST be lowercase `snake_case` and stable (e.g. `greenhouse`, `lever`, `workday`).
+- Unknown portal keys are allowed but ignored unless runtime has a matching connector.
 
 ### `config/profile.local.toml`
 
-The draft should define:
+#### Purpose
 
-- identity section
-- contact section
-- eligibility section
-- preference-related values that are local rather than user-editable through the UI
+Provide bootstrap profile values before profile APIs/UI are populated. API-backed profile data becomes canonical after first sync.
+
+#### Required top-level keys
+
+- `schema_version` (int)
+- `identity` (table)
+- `contact` (table)
+- `eligibility` (table)
+
+#### `identity` required keys
+
+- `first_name` (string)
+- `last_name` (string)
+
+#### `identity` optional keys
+
+- `preferred_name` (string)
+- `pronouns` (string)
+- `headline` (string)
+
+#### `contact` required keys
+
+- `email` (string)
+- `phone` (string)
+- `city` (string)
+- `country` (string)
+
+#### `contact` optional keys
+
+- `region` (string)
+- `postal_code` (string)
+- `linkedin_url` (string URL)
+- `portfolio_url` (string URL)
+- `github_url` (string URL)
+
+#### `eligibility` required keys
+
+- `work_authorization` (`citizen` | `permanent_resident` | `visa` | `other`)
+- `requires_sponsorship` (bool)
+
+#### `eligibility` optional keys
+
+- `authorized_countries` (array of strings)
+- `clearance_level` (string)
+
+#### Optional `preferences_overrides`
+
+- `remote_preference`
+- `max_commute_minutes`
+- `relocation_willing`
+- `salary_min`
+- `salary_currency`
 
 ### `config/runtime.local.toml`
 
-The draft should define:
+#### Purpose
 
-- OpenAI client settings
-- concurrency and pacing settings
-- artifact path overrides
-- retry and checkpoint toggles
+Control runtime behavior, OpenAI model selection, pacing, retries, and artifact paths.
 
-## Required Config Definition Template
+#### Required top-level keys
 
-Each config file section should eventually define:
+- `schema_version` (int)
+- `openai` (table)
+- `runtime` (table)
+- `pacing` (table)
+- `artifacts` (table)
 
-1. section name
-2. required keys
-3. optional keys
-4. defaulting behavior
-5. sensitivity level
-6. validation rules
+#### `openai` required keys
+
+- `model_reasoning` (string)
+- `model_vision` (string)
+- `embedding_model` (string)
+- `max_output_tokens` (int)
+
+#### `openai` optional keys
+
+- `temperature` (float 0.0-1.0)
+- `timeout_seconds` (int)
+
+#### `runtime` required keys
+
+- `max_parallel_runs` (int >= 1)
+- `checkpoint_every_action` (bool)
+- `pause_on_low_confidence` (bool)
+- `low_confidence_threshold` (float 0.0-1.0)
+
+#### `runtime` optional keys
+
+- `max_steps_per_run` (int)
+- `allow_submit_without_manual_review` (bool)
+
+#### `pacing` required keys
+
+- `default_action_delay_ms` (int >= 0)
+- `navigation_timeout_ms` (int >= 1000)
+- `retry_backoff_base_ms` (int >= 100)
+- `retry_max_attempts` (int >= 1)
+
+#### `pacing` optional keys
+
+- `domain_overrides` (table)
+
+#### `artifacts` required keys
+
+- `base_dir` (string path)
+- `screenshots_dir` (string path)
+- `dom_snapshots_dir` (string path)
+- `traces_dir` (string path)
+
+#### `artifacts` optional keys
+
+- `retention_days` (int >= 1)
+- `compress_traces` (bool)
+
+## Minimal Example Shapes (Informative)
+
+```toml
+schema_version = 1
+
+[defaults]
+username = ""
+email = "user@example.com"
+password = "REDACTED"
+mfa_mode = "manual"
+
+[portals.greenhouse]
+enabled = true
+email = "user@example.com"
+password = "REDACTED"
+```
+
+```toml
+schema_version = 1
+
+[identity]
+first_name = "Ada"
+last_name = "Lovelace"
+
+[contact]
+email = "ada@example.com"
+phone = "+1-555-0100"
+city = "Seattle"
+country = "US"
+
+[eligibility]
+work_authorization = "citizen"
+requires_sponsorship = false
+```
+
+```toml
+schema_version = 1
+
+[openai]
+model_reasoning = "gpt-4.1"
+model_vision = "gpt-4.1"
+embedding_model = "text-embedding-3-large"
+max_output_tokens = 1200
+
+[runtime]
+max_parallel_runs = 1
+checkpoint_every_action = true
+pause_on_low_confidence = true
+low_confidence_threshold = 0.65
+
+[pacing]
+default_action_delay_ms = 700
+navigation_timeout_ms = 30000
+retry_backoff_base_ms = 1000
+retry_max_attempts = 3
+
+[artifacts]
+base_dir = "data/artifacts"
+screenshots_dir = "data/artifacts/screenshots"
+dom_snapshots_dir = "data/artifacts/dom"
+traces_dir = "data/artifacts/traces"
+```
+
+## Security Requirements
+
+- `*.local.toml` MUST be gitignored.
+- Secret keys and passwords MUST NOT appear in logs, traces, or API responses.
+- `.example.toml` files MUST use placeholder values only.
+- Runtime loaders SHOULD check restrictive file permissions and warn when files are world-readable.
+
+## Ownership and Canonicality
+
+- `profile.local.toml` seeds profile state, but `profiles` table becomes canonical after API write.
+- `portal_accounts.local.toml` remains canonical for secrets; SQL `portal_accounts_meta` stores non-secret metadata only.
+- `runtime.local.toml` remains canonical for runtime tuning until explicit UI-managed settings are added in a later milestone.
 
 ## Open Questions
 
-- Which profile fields belong in local config versus the database-backed profile UI?
-- Should TOTP seeds be supported in local config from the start or deferred?
-- Which runtime settings are safe to expose in the UI versus remaining file-only?
+- Should encrypted-at-rest local config loading be added in M2 or later?
+- Should `runtime.local.toml` support per-portal model overrides in M2?
+- Should config schema versions include explicit migration scripts or just validation warnings in M2?
 
 ## Change Log
 
 - Milestone 1 structure seeded by planner/reviewer agent.
+- Milestone 1 baseline local config contracts completed with required keys, validation behavior, and security boundaries.

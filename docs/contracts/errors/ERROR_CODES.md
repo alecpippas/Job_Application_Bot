@@ -6,25 +6,24 @@ Define a stable, cross-layer error taxonomy used by backend services, browser ru
 
 ## Status
 
-- Current status: `Draft`
+- Current status: `Approved (Milestone 1 baseline)`
 - Primary drafting owners: backend/data agent and browser automation builder agent
 - Review partners: frontend agent and infra/QA agent
 - Reconciliation owner: planner/reviewer agent
 
 ## Scope
 
-This document covers:
+This document is normative for:
 
-- error family naming
-- code formatting rules
-- category ownership
-- mapping expectations for API, runtime, and event consumers
+- stable family prefixes and code names
+- retryability expectations
+- API HTTP status mapping guidance
+- runtime/event usage expectations
 
-This document does not yet define:
+This document is informative for:
 
-- every leaf-level code
-- final HTTP status mapping
-- final user-facing message text
+- localized end-user message text
+- UI rendering style and wording
 
 ## Related Documents
 
@@ -41,47 +40,131 @@ This document does not yet define:
 
 ## Error Code Rules
 
-- Each code should map to one primary failure category.
-- Codes should be implementation-agnostic where possible.
-- API contracts may map many codes to the same HTTP status, but the code itself must remain specific.
-- User-facing messages should be separate from the code and may vary by context.
+- Each code maps to exactly one primary failure category.
+- Codes are implementation-agnostic where practical.
+- API may map multiple codes to one HTTP status; code granularity must stay specific.
+- Runtime and event logs SHOULD include both `error_code` and contextual details.
+- User-visible messages are derived from code plus context and may vary by surface.
 
-## Required Error Families
+## Family Prefixes
 
-The initial draft should define at least:
+- `AUTH_*`: login/session/authentication failures against portals
+- `CAPTCHA_*`: challenge detection/solving failures
+- `NAVIGATION_*`: browser navigation and page-transition failures
+- `VALIDATION_*`: contract, request, or user-input validation failures
+- `LLM_*`: reasoning/structured-output failures
+- `SYSTEM_*`: infrastructure, unexpected runtime, and internal failures
+- `CONFIG_*`: local config loading and validation failures
+- `DISCOVERY_*`: job ingestion and ranking pipeline failures
+- `ARTIFACT_*`: file/blob/artifact persistence and retrieval failures
+- `RATE_LIMIT_*`: pacing/cooldown/concurrency gate failures
+- `RUN_*`: application run lifecycle and transition failures
+- `PROFILE_*`: profile and preference resource failures
+- `RESUME_*`: resume and resume-version resource failures
+- `ANSWER_*`: answer bank resource failures
+- `JOB_*`: job resource and queueing failures
+- `STREAM_*`: event stream transport failures
 
-- `AUTH_*`
-- `CAPTCHA_*`
-- `NAVIGATION_*`
-- `VALIDATION_*`
-- `LLM_*`
-- `SYSTEM_*`
+## Canonical Error Codes (M1)
 
-The draft should also evaluate whether these are needed:
+### Validation and request errors
 
-- `CONFIG_*`
-- `DISCOVERY_*`
-- `ARTIFACT_*`
-- `RATE_LIMIT_*`
+| Code | Meaning | Retryable | API Status |
+| --- | --- | --- | --- |
+| `VALIDATION_REQUIRED_FIELD_MISSING` | Required field absent in request/config payload | no | 422 |
+| `VALIDATION_INVALID_FORMAT` | Field format invalid (email, URL, phone, etc.) | no | 422 |
+| `VALIDATION_INVALID_ENUM` | Value not in allowed enum set | no | 422 |
+| `VALIDATION_INVALID_RANGE` | Numeric or date range outside allowed bounds | no | 422 |
+| `VALIDATION_INVALID_QUERY` | Query parameter set is invalid or contradictory | no | 400 |
+| `VALIDATION_CONFLICT` | Request conflicts with current resource state | no | 409 |
+| `VALIDATION_UNSUPPORTED_FILE_TYPE` | Uploaded file type is unsupported | no | 422 |
+| `VALIDATION_FILE_TOO_LARGE` | Uploaded file exceeds allowed size | no | 422 |
+| `VALIDATION_MAX_LENGTH_EXCEEDED` | String or payload exceeds max length | no | 422 |
 
-## Required Error Definition Template
+### Profile and materials errors
 
-Each error code entry should eventually define:
+| Code | Meaning | Retryable | API Status |
+| --- | --- | --- | --- |
+| `PROFILE_NOT_FOUND` | Profile resource missing | no | 404 |
+| `PREFERENCE_NOT_FOUND` | Job preference resource missing | no | 404 |
+| `RESUME_NOT_FOUND` | Resume not found by ID | no | 404 |
+| `RESUME_VERSION_NOT_FOUND` | Resume version not found by ID | no | 404 |
+| `COVER_LETTER_NOT_FOUND` | Cover letter not found by ID | no | 404 |
+| `ANSWER_NOT_FOUND` | Answer-bank entry not found by ID | no | 404 |
+| `ANSWER_DUPLICATE_QUESTION_KEY` | Duplicate `question_key` for profile | no | 409 |
 
-1. code
-2. family
-3. meaning
-4. likely producer
-5. retryability
-6. API mapping
-7. user-visible handling guidance
+### Discovery and job errors
+
+| Code | Meaning | Retryable | API Status |
+| --- | --- | --- | --- |
+| `DISCOVERY_SOURCE_UNAVAILABLE` | One or more discovery connectors unavailable | yes | 503 |
+| `DISCOVERY_NORMALIZATION_FAILED` | Raw source payload cannot be normalized | yes | 500 |
+| `JOB_NOT_FOUND` | Job resource missing | no | 404 |
+| `APPLICATION_ALREADY_EXISTS` | Application already exists for job/profile pair | no | 409 |
+
+### Run lifecycle errors
+
+| Code | Meaning | Retryable | API Status |
+| --- | --- | --- | --- |
+| `RUN_NOT_FOUND` | Run resource missing | no | 404 |
+| `RUN_INVALID_START_STATE` | Start requested from invalid upstream state | no | 409 |
+| `RUN_TRANSITION_FORBIDDEN` | Requested state transition is not allowed | no | 409 |
+| `MANUAL_TASKS_UNRESOLVED` | Resume blocked by open manual tasks | no | 409 |
+| `RUN_CHECKPOINT_MISSING` | Required checkpoint state is unavailable | yes | 500 |
+
+### Auth, captcha, and navigation errors
+
+| Code | Meaning | Retryable | API Status |
+| --- | --- | --- | --- |
+| `AUTH_INVALID_CREDENTIALS` | Portal login credentials invalid | no | 401 |
+| `AUTH_MFA_REQUIRED` | MFA challenge requires operator action | no | 409 |
+| `AUTH_SESSION_EXPIRED` | Portal session expired and reauth required | yes | 401 |
+| `CAPTCHA_DETECTED` | CAPTCHA challenge detected | no | 409 |
+| `CAPTCHA_UNSUPPORTED_TYPE` | Unsupported CAPTCHA type encountered | no | 409 |
+| `CAPTCHA_SOLVER_FAILED` | Automated CAPTCHA solve failed | yes | 500 |
+| `NAVIGATION_TIMEOUT` | Browser navigation timed out | yes | 504 |
+| `NAVIGATION_TARGET_NOT_FOUND` | Expected element/target missing | yes | 409 |
+| `NAVIGATION_STALE_PAGE_CONTEXT` | Page changed before action could execute | yes | 409 |
+
+### LLM, config, artifacts, and system errors
+
+| Code | Meaning | Retryable | API Status |
+| --- | --- | --- | --- |
+| `LLM_OUTPUT_SCHEMA_INVALID` | LLM output fails contract validation | yes | 500 |
+| `LLM_LOW_CONFIDENCE` | LLM confidence below allowed threshold | no | 409 |
+| `CONFIG_FILE_MISSING` | Required local config file is missing | no | 500 |
+| `CONFIG_PARSE_ERROR` | Config file parse/deserialize failure | no | 500 |
+| `CONFIG_REQUIRED_KEY_MISSING` | Required config key missing | no | 500 |
+| `CONFIG_INVALID_VALUE` | Config key value fails validation rules | no | 500 |
+| `CONFIG_SECRET_IN_TEMPLATE` | Secret detected in `.example.toml` file | no | 500 |
+| `ARTIFACT_UPLOAD_FAILED` | Artifact write or upload failed | yes | 500 |
+| `ARTIFACT_NOT_FOUND` | Artifact ID cannot be resolved | no | 404 |
+| `ARTIFACT_ACCESS_DENIED` | Artifact exists but is not accessible | no | 403 |
+| `STREAM_UNAVAILABLE` | Stream backend not available | yes | 503 |
+| `RATE_LIMIT_DISCOVERY_COOLDOWN` | Discovery rejected due to cooldown policy | yes | 429 |
+| `RATE_LIMIT_DOMAIN_THROTTLED` | Domain-level pacing limit reached | yes | 429 |
+| `SYSTEM_INTERNAL_ERROR` | Unhandled internal error fallback | yes | 500 |
+
+## Producer Guidance
+
+- API handlers MUST return one canonical code from this document.
+- Runtime events SHOULD include `error_code` whenever an action fails or pauses due to error.
+- State transition failures SHOULD use `RUN_*` family.
+- Config loading failures SHOULD stop startup before processing user requests.
+
+## Retryability Semantics
+
+- `Retryable = yes`: caller MAY retry automatically with backoff if idempotent.
+- `Retryable = no`: caller SHOULD require user/input/state correction before retry.
+- Retryability is advisory; runtime domain policies can still block retries.
 
 ## Open Questions
 
-- Should retryability be embedded directly in the taxonomy or maintained in a separate recovery mapping?
-- Should portal-specific errors remain generic or support subcodes later?
-- How much distinction do we need between recoverable validation failure and unrecoverable system failure?
+- Should portal-specific subcodes (e.g. `AUTH_WORKDAY_*`) be introduced in M2 while preserving top-level generic codes?
+- Should HTTP mapping for config failures move to `422` for user-fixable local files in a dedicated setup endpoint?
+- Should `SYSTEM_INTERNAL_ERROR` responses include opaque correlation IDs only, or also sanitized diagnostic hints?
 
 ## Change Log
 
 - Milestone 1 structure seeded by planner/reviewer agent.
+- Milestone 1 baseline taxonomy completed with family prefixes, canonical leaf codes, retryability, and API mapping guidance.
