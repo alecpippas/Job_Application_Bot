@@ -1,0 +1,139 @@
+# Milestone 2: Backend, Persistence, and Discovery
+
+## Purpose
+
+Implement the Python control plane and data layer so jobs can be discovered, normalized, deduplicated, ranked, and exposed through the approved API contracts. Persist canonical entities in Postgres, embeddings in Qdrant, and wire local config loading. Prepare stable HTTP surfaces for Milestone 3 (runtime) and Milestone 4 (frontend) without implementing browser automation or the full operator UI.
+
+## Status
+
+- Current status: `Draft` (active milestone)
+- Milestone owner: planner/reviewer agent
+- Execution lead: backend/data agent
+
+## Primary Owners
+
+- backend/data agent
+
+## Supporting Roles
+
+- infra/QA agent: local Docker Compose, smoke scripts, contract-style API tests where owned under `infra/` and `tests/`
+- planner/reviewer agent: contract drift review if implementation forces a doc change
+- browser automation builder agent: read-only integration with shared types only if needed; no ownership of `backend/runtime` or `backend/browser` in M2
+
+## Depends On
+
+- `docs/milestones/MILESTONE_0.md`
+- `docs/milestones/MILESTONE_1.md` (approved reconciled baseline)
+- `docs/ownership/FILE_OWNERSHIP.md`
+- `.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md`
+
+## Authoritative Documents
+
+Treat these as normative unless an explicit contract-update milestone is opened:
+
+- `docs/contracts/CONVENTIONS.md`
+- `docs/contracts/db/DB_SCHEMA_STUBS.md`
+- `docs/contracts/api/API_CONTRACTS.md`
+- `docs/contracts/errors/ERROR_CODES.md`
+- `docs/contracts/config/LOCAL_CONFIG_FORMATS.md`
+
+Informative for M2 (runtime consumes in M3; still align names and enums):
+
+- `docs/contracts/runtime/RUNTIME_CONTRACTS.md`
+- `docs/contracts/runtime/APPLICATION_STATE_MACHINE.md`
+- `docs/contracts/events/EVENT_SCHEMAS.md`
+
+## Implementation Targets (Owned Directories)
+
+Primary code under:
+
+- `backend/api/` — FastAPI app, routers, dependency injection, envelope helpers
+- `backend/core/` — settings, OpenAI client wrapper, Qdrant client, request IDs, shared exceptions
+- `backend/db/` — SQLAlchemy models, Alembic migrations, session factory, repositories
+- `backend/storage/` — artifact paths, local file layout for raw payloads and uploads
+- `backend/discovery/` — connectors, normalization, dedupe, ranking, embedding pipeline
+- `backend/contracts/` — optional Pydantic models mirroring API contracts (preferred over ad hoc dicts)
+
+Out of scope for M2 code ownership:
+
+- `backend/runtime/` and `backend/browser/` (Milestone 3)
+- `frontend/` (Milestone 4)
+
+## Deliverables
+
+### Application shell and API
+
+- Runnable FastAPI app (e.g. Uvicorn) with `/api` routing and global middleware for `request_id` / envelope consistency.
+- Success and error responses conforming to `API_CONTRACTS.md` (including pagination shape for list endpoints and `422` `details` where applicable).
+- Endpoints implemented per approved contract, grouped at minimum:
+
+  - Profile and job preferences (`GET`/`PATCH` profile, `GET`/`PATCH` job-preferences)
+  - Portal accounts metadata (`GET /api/portal-accounts/meta`) from local config + `portal_accounts_meta` where applicable
+  - Applicant materials: resumes (list, upload, select-version), cover letters, answer bank (including `GET` by id where specified)
+  - Discovery: `POST /api/discovery-runs`, `GET /api/discovery-runs/{id}`, `GET /api/jobs` with filters, `POST /api/jobs/{job_id}/queue`
+  - Applications: `GET /api/applications`, `GET /api/applications/{application_id}`
+  - Application runs: start, pause, resume, cancel, list, get by id (persist state; no Playwright worker required yet)
+  - Manual tasks: list, get, resolve (persist transitions; runtime may no-op until M3)
+  - Events: replay `GET .../events` with cursor semantics; SSE stream may return minimal compliant projections or documented stub if blocked—prefer full shape from `EVENT_SCHEMAS.md`
+  - Artifacts: `GET /api/artifacts/{artifact_id}` metadata + signed/local `download_url` pattern
+
+### Persistence
+
+- Alembic migrations matching `DB_SCHEMA_STUBS.md` (tables, prefixes, FKs, status enums).
+- Repository or service layer for: jobs, job sources, job rankings, discovery runs, applications, application runs, manual tasks, profile, preferences, resumes, resume versions, answer bank, cover letters, portal metadata.
+- `discovery_runs` row lifecycle: create on `POST`, update counts/phase/status during ingestion, terminal states on completion or failure.
+
+### Discovery pipeline
+
+- Connectors (order of priority): Greenhouse public board API, Ashby posting API, Lever-style ingestion (HTTP + HTML parse as contract allows), generic careers-page scraper fallback for static HTML.
+- Normalization to canonical job shape aligned with DB stubs and API `Job` resource.
+- Deduplication: fingerprint + source identity; optional embedding-assisted near-duplicate policy documented in code or short `docs/architecture/` note.
+- Ranking: hybrid scoring (title, semantic, location, remote, recency, penalties) persisting `job_rankings` per profile context.
+- OpenAI embeddings for job descriptions (and preference/title vectors as needed); upsert into Qdrant collections named consistently with stubs (`job_embeddings`, etc.).
+
+### Config and secrets
+
+- Load `config/*.local.toml` per `LOCAL_CONFIG_FORMATS.md`; map validation failures to `CONFIG_*` error codes in API responses where applicable.
+- Do not return raw secrets or filesystem paths to credential files from any endpoint.
+
+### Local operations
+
+- Document in `backend/README.md` or `infra/README.md`: how to run API, apply migrations, and start dependencies (Postgres, Qdrant, MongoDB if used for events in M2 or deferred with explicit note).
+
+## Out of Scope
+
+- Playwright-based application execution, observe/reason/act loop, CAPTCHA, portal login automation (`backend/runtime`, `backend/browser`).
+- React operator dashboard (`frontend/`).
+- Full live SSE event production from a real worker (may stub with heartbeat or empty stream only if explicitly documented in milestone closeout and replaced in M3).
+- Production deployment, auth for the local dashboard, multi-tenant isolation.
+- Machine-readable OpenAPI-as-contract CI gate (deferred from M1).
+- Outreach, adaptive learning, broad ATS coverage beyond the listed connectors.
+
+## Acceptance Criteria
+
+- `alembic upgrade head` (or documented equivalent) creates schema consistent with `DB_SCHEMA_STUBS.md`.
+- `POST /api/discovery-runs` followed by polling `GET /api/discovery-runs/{id}` shows progress fields until `completed` or `failed`.
+- After a successful discovery run, `GET /api/jobs` returns paginated items with `ranking` summary populated per API resource shapes.
+- Jobs are deduplicated and re-ingestion does not create unbounded duplicates for the same logical posting (per fingerprint/source rules).
+- Qdrant contains embeddings for ingested jobs retrievable by the same IDs or documented mapping.
+- Profile, preferences, resumes, answer bank, and cover letter endpoints persist and return data through the standard envelope.
+- `POST /api/jobs/{job_id}/queue` creates an `application` row; `POST /api/application-runs/start` creates an `application_run` in `queued` (or documented initial state) with required fields from `RUNTIME_CONTRACTS` / API alignment.
+- All implemented endpoints return only declared error codes from `ERROR_CODES.md` for failure paths.
+- No secrets leak in JSON responses or logs for happy-path and representative error paths.
+
+## Handoff to Milestone 3
+
+- Runtime agent consumes: `application_runs`, checkpoints, `manual_tasks`, portal session refs, artifact storage layout.
+- API contracts for run control and events should be implemented enough that M3 can attach a worker without renaming routes.
+- Document any intentional temporary stubs (SSE, empty replay) in this file’s closeout section before M2 is marked approved.
+
+## Risks and Open Questions
+
+- MongoDB for append-only events: implement in M2 vs stub replay from Postgres only—pick one and document in closeout.
+- SSE without a worker: define minimal compliant behavior vs defer with planner approval.
+- Lever and generic scrapers are higher variance; scope may narrow to Greenhouse + Ashby first with others behind feature flags.
+- Rate limits and cooldowns: enforce minimal `RATE_LIMIT_*` behavior or document as M5 if only discovery is throttled lightly in M2.
+
+## Change Log
+
+- Milestone 2 document drafted by planner/reviewer agent to kick off backend, persistence, and discovery work.

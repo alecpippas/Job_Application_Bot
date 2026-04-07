@@ -109,3 +109,7 @@ These items are accepted as post-M1 follow-up work and do not block M1 approval:
 
 - Initial Milestone 1 brief seeded by planner/reviewer agent.
 - Final Milestone 1 reconciliation approved the baseline contract set and recorded explicit deferred QA follow-ups.
+
+## Next Milestone
+
+- [Milestone 2: Backend, persistence, and discovery](MILESTONE_2.md)
