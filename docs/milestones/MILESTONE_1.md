@@ -6,7 +6,7 @@ Turn the Milestone 0 placeholders into implementation-ready draft contracts that
 
 ## Status
 
-- Current status: `Draft`
+- Current status: `Approved (Milestone 1 reconciled baseline)`
 - Milestone owner: planner/reviewer agent
 
 ## Primary Owners
@@ -66,6 +66,39 @@ Turn the Milestone 0 placeholders into implementation-ready draft contracts that
 - required fields or required sections are present for every seeded contract area
 - unresolved decisions are explicitly marked instead of implied
 
+## Reconciliation Outcomes
+
+The final planner/reviewer reconciliation resolved these cross-contract issues:
+
+- API run resources now explicitly align with runtime `ApplicationRun` identifiers and dashboard-critical fields.
+- Pagination shape is now canonical for list endpoints.
+- Discovery runs have a dedicated read contract for progress tracking.
+- Manual-task API contracts now exist for list/detail/resolve flows.
+- SSE projection requirements now include producer/error/artifact/application/job fields when present.
+- Replay cursor semantics are now explicit.
+- Validation error `details` structure is now defined for `422` responses.
+- Portal-auth `401` semantics are now explicitly documented as external-site auth, not local dashboard auth.
+- Event envelopes now require `schema_version`.
+- Contract conventions doc now conforms to the same required-section policy it enforces.
+
+## Approved Deferred Follow-Ups
+
+These items are accepted as post-M1 follow-up work and do not block M1 approval:
+
+- machine-readable canonical schema artifacts for API/runtime/events
+- CI hard gates for contract linting and conformance
+- mandatory secret-scanning enforcement for `.example.toml`
+
+## Follow-Up Ownership
+
+- planner/reviewer agent:
+  - reconcile future contract-breaking changes
+  - approve machine-readable schema source-of-truth strategy
+- backend/data agent:
+  - generate machine-readable API/runtime/event schema artifacts in a later milestone
+- infra/QA agent:
+  - add CI contract linting, conformance gates, and secret-scan enforcement
+
 ## Handoff Notes
 
 - backend/data agent should draft DB/API/config first
@@ -75,3 +108,4 @@ Turn the Milestone 0 placeholders into implementation-ready draft contracts that
 ## Change Log
 
 - Initial Milestone 1 brief seeded by planner/reviewer agent.
+- Final Milestone 1 reconciliation approved the baseline contract set and recorded explicit deferred QA follow-ups.

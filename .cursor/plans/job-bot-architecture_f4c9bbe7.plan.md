@@ -7,7 +7,7 @@ todos:
     status: completed
   - id: milestone-1
     content: Define contracts, database schema stubs, event schemas, and local config formats.
-    status: pending
+    status: completed
   - id: milestone-2
     content: Build backend services, persistence, and job discovery pipeline.
     status: pending

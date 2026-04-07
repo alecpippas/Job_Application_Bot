@@ -48,7 +48,6 @@ Use this checklist as an Infra/QA quality gate before marking Milestone 1 contra
 
 ## Known Gaps to Track
 
-- [ ] Event envelope does not yet require explicit `schema_version`.
 - [ ] No machine-readable canonical schema bundle exists yet for API/runtime/events.
 - [ ] CI enforcement for contract linting and conformance is not yet mandatory.
 - [ ] Config secret scanning policy exists in docs but is not yet wired as a hard gate.

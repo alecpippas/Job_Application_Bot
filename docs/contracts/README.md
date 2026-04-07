@@ -10,8 +10,8 @@ Authoritative documentation for build-agent contracts and runtime/application co
 
 ## Status
 
-- Current status: `Draft`
-- This index and the linked docs are seeded by the planner/reviewer agent for Milestone 1 drafting.
+- Current status: `Approved (Milestone 1 reconciled baseline)`
+- This index and the linked docs now reflect the final Milestone 1 reconciliation pass.
 
 ## Scope
 
@@ -64,3 +64,4 @@ This folder owns the normative contract documentation for:
 ## Change Log
 
 - Initial Milestone 1 seeding structure added by planner/reviewer agent.
+- Final Milestone 1 reconciliation approved baseline contract set and added cross-doc alignment updates.

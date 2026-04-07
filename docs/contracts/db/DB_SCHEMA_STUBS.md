@@ -6,7 +6,7 @@ Define the canonical Postgres schema stubs for Milestone 1 so backend, runtime, 
 
 ## Status
 
-- Current status: `Approved (Milestone 1 baseline)`
+- Current status: `Approved (Milestone 1 reconciled baseline)`
 - Primary drafting owner: backend/data agent
 - Reconciliation owner: planner/reviewer agent
 
@@ -74,6 +74,7 @@ All externally sourced entities SHOULD include:
 - `resume_versions.id` -> `resume_ver_`
 - `cover_letters.id` -> `cover_`
 - `answer_bank.id` -> `answer_`
+- `discovery_runs.id` -> `disc_run_`
 - `jobs.id` -> `job_`
 - `job_sources.id` -> `job_src_`
 - `job_rankings.id` -> `rank_`
@@ -159,6 +160,16 @@ All externally sourced entities SHOULD include:
 - Related contracts: answer bank APIs, runtime answer retrieval
 
 ### Job discovery
+
+#### `discovery_runs`
+
+- Purpose: persisted progress and result summary for one discovery ingestion/ranking pass.
+- PK: `id`
+- FKs: `profile_id -> profiles.id`
+- Required columns: `status`, `phase`, `source_count`, `jobs_seen`, `jobs_created`, `jobs_updated`, `error_code`, `started_at`, `finished_at`, `created_at`, `updated_at`
+- Status field: `status` (`queued`, `running`, `completed`, `failed`, `cancelled`)
+- Notable uniqueness: none
+- Related contracts: discovery run APIs and discovery pipeline reporting
 
 #### `job_sources`
 
@@ -257,3 +268,4 @@ All externally sourced entities SHOULD include:
 
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline schema stubs completed with canonical table definitions and constraints.
+- Final planner/reviewer reconciliation added `discovery_runs` persistence required for the approved discovery progress API.

@@ -6,7 +6,7 @@ Define a stable, cross-layer error taxonomy used by backend services, browser ru
 
 ## Status
 
-- Current status: `Approved (Milestone 1 baseline)`
+- Current status: `Approved (Milestone 1 reconciled baseline)`
 - Primary drafting owners: backend/data agent and browser automation builder agent
 - Review partners: frontend agent and infra/QA agent
 - Reconciliation owner: planner/reviewer agent
@@ -100,7 +100,9 @@ This document is informative for:
 | --- | --- | --- | --- |
 | `DISCOVERY_SOURCE_UNAVAILABLE` | One or more discovery connectors unavailable | yes | 503 |
 | `DISCOVERY_NORMALIZATION_FAILED` | Raw source payload cannot be normalized | yes | 500 |
+| `DISCOVERY_RUN_NOT_FOUND` | Discovery run resource missing | no | 404 |
 | `JOB_NOT_FOUND` | Job resource missing | no | 404 |
+| `APPLICATION_NOT_FOUND` | Application resource missing | no | 404 |
 | `APPLICATION_ALREADY_EXISTS` | Application already exists for job/profile pair | no | 409 |
 
 ### Run lifecycle errors
@@ -110,6 +112,7 @@ This document is informative for:
 | `RUN_NOT_FOUND` | Run resource missing | no | 404 |
 | `RUN_INVALID_START_STATE` | Start requested from invalid upstream state | no | 409 |
 | `RUN_TRANSITION_FORBIDDEN` | Requested state transition is not allowed | no | 409 |
+| `MANUAL_TASK_NOT_FOUND` | Manual task resource missing | no | 404 |
 | `MANUAL_TASKS_UNRESOLVED` | Resume blocked by open manual tasks | no | 409 |
 | `RUN_CHECKPOINT_MISSING` | Required checkpoint state is unavailable | yes | 500 |
 
@@ -194,3 +197,4 @@ This document is informative for:
 
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline taxonomy completed with family prefixes, canonical leaf codes, retryability, and API mapping guidance.
+- Final planner/reviewer reconciliation added discovery/application/manual-task resource error coverage required by the approved API contracts.

@@ -6,7 +6,7 @@ Define the local-only configuration files used for credentials, applicant profil
 
 ## Status
 
-- Current status: `Approved (Milestone 1 baseline)`
+- Current status: `Approved (Milestone 1 reconciled baseline)`
 - Primary drafting owner: backend/data agent
 - Review partners: browser automation builder agent and infra/QA agent
 - Reconciliation owner: planner/reviewer agent
@@ -308,3 +308,4 @@ traces_dir = "data/artifacts/traces"
 
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline local config contracts completed with required keys, validation behavior, and security boundaries.
+- Reviewed during final planner/reviewer reconciliation; remains approved with deferred CI/secret-scan enforcement follow-up captured in Milestone 1.

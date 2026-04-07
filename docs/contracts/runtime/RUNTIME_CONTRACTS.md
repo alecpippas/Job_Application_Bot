@@ -6,7 +6,7 @@ Define canonical runtime model contracts shared by the Python run coordinator, b
 
 ## Status
 
-- Current status: `Approved (Milestone 1 baseline)`
+- Current status: `Approved (Milestone 1 reconciled baseline)`
 - Primary drafting owner: browser automation builder agent
 - Review partners: backend/data agent and frontend agent
 - Reconciliation owner: planner/reviewer agent
@@ -263,6 +263,8 @@ This document is informative for:
 
 ## Contract Integration Rules
 
+- API `ApplicationRun.id` is the serialized projection of runtime `ApplicationRun.run_id`.
+- API run resources MUST include `profile_id`, `resume_version_id`, and `last_checkpoint_at` from this contract so operator views do not depend on hidden runtime-only joins.
 - `ApplicationRun.status` MUST match the state machine and API run resource.
 - Step-level action execution MUST produce events conforming to [Event Schemas](../events/EVENT_SCHEMAS.md).
 - Any non-success action outcome SHOULD include canonical `error_code` values.
@@ -277,3 +279,4 @@ This document is informative for:
 
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline completed with normative field catalogs, enums, invariants, and cross-doc integration rules.
+- Final planner/reviewer reconciliation aligned runtime run projections with API run resource requirements.

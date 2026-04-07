@@ -6,7 +6,7 @@ Define the append-only event envelope and event families used for runtime execut
 
 ## Status
 
-- Current status: `Approved (Milestone 1 baseline)`
+- Current status: `Approved (Milestone 1 reconciled baseline)`
 - Primary drafting owners: browser automation builder agent and backend/data agent
 - Review partner: infra/QA agent
 - Reconciliation owner: planner/reviewer agent
@@ -46,6 +46,7 @@ This document is informative for:
 
 Every persisted event MUST include:
 
+- `schema_version` (int; M1 value is `1`)
 - `event_id` (`evt_` string)
 - `event_name` (canonical family/member name)
 - `occurred_at` (UTC timestamp)
@@ -442,7 +443,9 @@ Recommended cross-link fields:
 ## Streaming and Replay Contract Rules
 
 - SSE `run_event` payloads are projections of this envelope and MUST preserve `event_id` ordering within a run.
-- Replay endpoint MUST return stable pagination using `event_id` cursor semantics.
+- SSE projections MUST include `schema_version`, `event_id`, `event_name`, `occurred_at`, `run_id`, `severity`, `producer`, `payload`, and any conditional `step_id`, `error_code`, `artifact_ids`, `application_id`, and `job_id` fields when present.
+- Replay endpoint MUST return stable pagination using opaque `event_id`-derived cursor semantics.
+- Replay `since` filtering is an exclusive lower-bound timestamp and is only used when no cursor is present.
 - Event projection may omit heavy payload members only when replaced by explicit artifact references.
 
 ## Error and Severity Rules
@@ -453,10 +456,11 @@ Recommended cross-link fields:
 
 ## Open Questions
 
-- Should we define a dedicated `schema_version` field in the envelope during M2 once backend contract models are generated?
 - Should replay endpoints support server-side event-family filtering in M2, or keep filtering client-side in M1?
+- Should `schema_version` eventually become per-event-family instead of global envelope versioning if schema evolution diverges?
 
 ## Change Log
 
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline completed with normative envelope rules, event family definitions, and severity/error linkage guidance. (by Browser Automation Agent)
+- Final planner/reviewer reconciliation added `schema_version` and aligned SSE/replay projection requirements with API consumer needs.

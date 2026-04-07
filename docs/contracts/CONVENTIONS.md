@@ -1,12 +1,38 @@
 # Contract Conventions
 
-This document defines the authoring rules and naming standards for all files in `docs/contracts/`.
-
 ## Purpose
 
-- keep all contract docs internally consistent
-- reduce naming drift between backend, runtime, frontend, and QA agents
-- make later implementation work predictable
+Define the authoring rules and naming standards for all files in `docs/contracts/`.
+
+## Status
+
+- Current status: `Approved (Milestone 1 reconciled baseline)`
+- Owner: planner/reviewer agent
+
+## Scope
+
+This document is normative for:
+
+- contract authoring standards
+- canonical naming and identifier rules
+- cross-document precedence and linking rules
+- minimum required sections for contract docs
+
+This document is informative for:
+
+- future machine-readable schema generation details
+- document automation and linting implementation details
+
+## Related Documents
+
+- [Contracts and Schemas Index](README.md)
+- [File Ownership](../ownership/FILE_OWNERSHIP.md)
+- [Milestone 1](../milestones/MILESTONE_1.md)
+
+## Conventions Used
+
+- examples in this document are informative
+- rules written with `MUST`, `SHOULD`, and `MAY` are normative
 
 ## Authority and Precedence
 
@@ -132,3 +158,13 @@ Every contract document should include:
 - Backend/data and browser/runtime agents may draft within their assigned areas.
 - Shared contract docs are reconciled by the planner/reviewer agent before implementation is treated as final.
 - Breaking contract changes must update every affected linked doc in the same review cycle.
+
+## Open Questions
+
+- Should these conventions later be mirrored into a machine-readable contract-lint configuration file?
+- Should RFC2119-style keyword definitions be called out explicitly in M2 if contract automation increases?
+
+## Change Log
+
+- Initial Milestone 1 seeding added by planner/reviewer agent.
+- Reconciled in final Milestone 1 approval pass to fully conform with its own required section policy.

@@ -163,7 +163,7 @@ This document translates Milestone 1 contract docs into Infra/QA acceptance and 
 - Cross-contract risk:
   - `application_runs.status`, API run status, and state-machine values must be asserted together; drift is likely without one shared enum test source.
 - Observability gap:
-  - No explicit `schema_version` in event envelope yet; replay tooling may need version guards when contracts evolve.
+  - Event envelope now includes `schema_version`, but replay tooling still needs version guards once machine-readable schemas are generated.
 - Validation gap:
   - API contract describes envelope and errors, but no committed machine-readable contract artifact exists yet.
 - Security gap:

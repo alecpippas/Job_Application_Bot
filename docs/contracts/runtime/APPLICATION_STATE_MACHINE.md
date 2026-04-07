@@ -6,7 +6,7 @@ Define the lifecycle states and legal transitions for application execution runs
 
 ## Status
 
-- Current status: `Approved (Milestone 1 baseline)`
+- Current status: `Approved (Milestone 1 reconciled baseline)`
 - Primary drafting owner: browser automation builder agent
 - Review partners: backend/data agent, frontend agent, infra/QA agent
 - Reconciliation owner: planner/reviewer agent
@@ -229,3 +229,4 @@ This document is informative for:
 
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline completed with legal transition matrix, pause taxonomy, and event/API/DB consistency requirements.
+- Reviewed during final planner/reviewer reconciliation; no additional state-transition changes required for M1 approval.
