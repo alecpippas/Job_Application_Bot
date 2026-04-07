@@ -1,12 +1,19 @@
-[identity]
-first_name = "First"
-last_name = "Last"
-email = "you@example.com"
-phone = "+1-555-555-5555"
-location = "City, State"
+# Copy to profile.local.toml (gitignored) for bootstrap seeding.
+# See docs/contracts/config/LOCAL_CONFIG_FORMATS.md
 
-[preferences]
-titles = ["Software Engineer", "Full Stack Engineer"]
-locations = ["Remote", "City, State"]
-experience_level = "mid"
-remote_only = false
+schema_version = 1
+
+[identity]
+first_name = "Ada"
+last_name = "Lovelace"
+
+[contact]
+email = "you@example.com"
+phone = "+1-555-0100"
+city = "Seattle"
+country = "US"
+region = "WA"
+
+[eligibility]
+work_authorization = "citizen"
+requires_sponsorship = false

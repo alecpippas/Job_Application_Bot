@@ -1,0 +1,19 @@
+fastapi>=0.115
+uvicorn[standard]>=0.32
+sqlalchemy>=2.0
+alembic>=1.14
+psycopg[binary]>=3.2
+pydantic>=2.10
+pydantic-settings>=2.6
+httpx>=0.28
+openai>=1.59
+qdrant-client>=1.12
+python-multipart>=0.0.18
+beautifulsoup4>=4.12
+
+[:python_version < "3.11"]
+tomli>=2.0
+
+[dev]
+pytest>=8
+ruff>=0.8

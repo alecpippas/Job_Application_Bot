@@ -1,19 +1,20 @@
-[default]
-username = "your-username"
+# Copy to portal_accounts.local.toml (gitignored) and fill in real values.
+# See docs/contracts/config/LOCAL_CONFIG_FORMATS.md
+
+schema_version = 1
+
+[defaults]
+username = ""
 email = "you@example.com"
 password = "REPLACE_ME"
+mfa_mode = "manual"
 
 [portals.greenhouse]
-username = ""
-email = ""
-password = ""
+enabled = true
+account_label = "primary"
 
 [portals.lever]
-username = ""
-email = ""
-password = ""
+enabled = false
 
 [portals.ashby]
-username = ""
-email = ""
-password = ""
+enabled = false

@@ -1,9 +1,28 @@
+# Copy to runtime.local.toml (gitignored) for OpenAI and paths.
+# See docs/contracts/config/LOCAL_CONFIG_FORMATS.md
+
+schema_version = 1
+
 [openai]
-api_key = "REPLACE_ME"
-model_reasoning = "gpt-4.1-mini"
+model_reasoning = "gpt-4.1"
 model_vision = "gpt-4.1"
+embedding_model = "text-embedding-3-small"
+max_output_tokens = 1200
 
 [runtime]
-max_concurrent_runs = 2
-per_domain_delay_ms = 1200
+max_parallel_runs = 1
 checkpoint_every_action = true
+pause_on_low_confidence = true
+low_confidence_threshold = 0.65
+
+[pacing]
+default_action_delay_ms = 700
+navigation_timeout_ms = 30000
+retry_backoff_base_ms = 1000
+retry_max_attempts = 3
+
+[artifacts]
+base_dir = "data/artifacts"
+screenshots_dir = "data/artifacts/screenshots"
+dom_snapshots_dir = "data/artifacts/dom"
+traces_dir = "data/artifacts/traces"

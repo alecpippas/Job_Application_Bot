@@ -127,10 +127,30 @@ Out of scope for M2 code ownership:
 - API contracts for run control and events should be implemented enough that M3 can attach a worker without renaming routes.
 - Document any intentional temporary stubs (SSE, empty replay) in this file’s closeout section before M2 is marked approved.
 
+## Milestone 2 implementation closeout (backend/data)
+
+### Append-only events (Mongo vs Postgres)
+
+- **Decision:** Run events for replay and SSE are stored in **Postgres** (`run_events` table). MongoDB is **not** required for M2.
+- **Mapping:** Qdrant point IDs are **UUIDv5** strings derived from canonical `job_id` (and `pref:{profile_id}` for preference vectors); see `backend/core/qdrant_store.py`.
+
+### SSE without a Playwright worker
+
+- **Behavior:** `GET /api/application-runs/{run_id}/events/stream` sends `retry: 3000`, replays persisted events as `event: run_event`, then a comment heartbeat. M3 may attach a live producer without changing the route shape.
+
+### Discovery scope
+
+- **Greenhouse / Ashby** run when `JOB_BOT_DISCOVERY_GREENHOUSE_BOARD_TOKEN` / `JOB_BOT_DISCOVERY_ASHBY_ORG_SLUG` are set.
+- **Lever** and **generic** scrapers are gated by `JOB_BOT_DISCOVERY_ENABLE_LEVER` (default off) and `JOB_BOT_DISCOVERY_ENABLE_GENERIC_SCRAPER` (default on), per variance risk in this milestone doc.
+
+### Config
+
+- `GET /api/portal-accounts/meta` parses `config/portal_accounts.local.toml` per `LOCAL_CONFIG_FORMATS.md`. Templates in `config/*.example.toml` match that contract.
+
 ## Risks and Open Questions
 
-- MongoDB for append-only events: implement in M2 vs stub replay from Postgres only—pick one and document in closeout.
-- SSE without a worker: define minimal compliant behavior vs defer with planner approval.
+- MongoDB for append-only events: **deferred**; Postgres-only path chosen (see closeout above).
+- SSE without a worker: **minimal compliant replay** implemented (see closeout above).
 - Lever and generic scrapers are higher variance; scope may narrow to Greenhouse + Ashby first with others behind feature flags.
 - Rate limits and cooldowns: enforce minimal `RATE_LIMIT_*` behavior or document as M5 if only discovery is throttled lightly in M2.
 

@@ -1,0 +1,33 @@
+Metadata-Version: 2.4
+Name: job-application-bot
+Version: 0.2.0
+Summary: Local job application system — backend control plane
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: fastapi>=0.115
+Requires-Dist: uvicorn[standard]>=0.32
+Requires-Dist: sqlalchemy>=2.0
+Requires-Dist: alembic>=1.14
+Requires-Dist: psycopg[binary]>=3.2
+Requires-Dist: pydantic>=2.10
+Requires-Dist: pydantic-settings>=2.6
+Requires-Dist: httpx>=0.28
+Requires-Dist: openai>=1.59
+Requires-Dist: qdrant-client>=1.12
+Requires-Dist: python-multipart>=0.0.18
+Requires-Dist: beautifulsoup4>=4.12
+Requires-Dist: tomli>=2.0; python_version < "3.11"
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"
+Requires-Dist: ruff>=0.8; extra == "dev"
+
+# Backend Layout
+
+- `api/` FastAPI routes and transport models
+- `core/` shared settings, clients, utilities
+- `db/` SQLAlchemy models, Alembic migrations, repositories
+- `contracts/` authoritative Python contract models
+- `discovery/` job source connectors and ranking pipeline
+- `runtime/` application run state machine and coordinator
+- `browser/` Playwright-based automation runtime
+- `storage/` artifact and file persistence

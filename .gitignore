@@ -4,6 +4,7 @@ config/*.local.json
 
 # Local runtime artifacts
 artifacts/
+data/
 tmp/
 .pytest_cache/
 playwright-report/

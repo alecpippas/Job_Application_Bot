@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="JOB_BOT_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # App
+    api_title: str = "Job Application Bot API"
+    debug: bool = False
+    public_base_url: str = Field(
+        default="http://127.0.0.1:8000",
+        description="Base URL for download_url fields (no trailing slash).",
+    )
+
+    # Postgres
+    database_url: str = Field(
+        default="postgresql+psycopg://postgres:postgres@localhost:5432/jobbot",
+        description="SQLAlchemy URL (sync psycopg driver).",
+    )
+
+    # Qdrant
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_api_key: str | None = None
+    qdrant_collection_jobs: str = "job_embeddings"
+    qdrant_collection_preferences: str = "preference_embeddings"
+
+    # OpenAI
+    openai_api_key: str | None = None
+    openai_embedding_model: str = "text-embedding-3-small"
+    openai_embedding_dimensions: int = 1536
+
+    # Config paths (repo root relative)
+    config_dir: Path = Field(default_factory=lambda: Path("config"))
+
+    # Discovery connectors (optional; empty disables source)
+    discovery_greenhouse_board_token: str | None = None
+    discovery_ashby_org_slug: str | None = None
+    discovery_lever_company_page_url: str | None = None
+    discovery_generic_careers_url: str | None = None
+
+    # Feature flags
+    discovery_enable_lever: bool = False
+    discovery_enable_generic_scraper: bool = True
+
+    # Throttling
+    discovery_cooldown_seconds: int = 30
+
+    # Artifacts
+    artifact_dir: Path = Field(default_factory=lambda: Path("data/artifacts"))
+
+    # Mongo deferred — events in Postgres for M2
+    use_mongo_events: bool = False
+
+    @model_validator(mode="after")
+    def fill_openai_api_key_from_env(self) -> "Settings":
+        if self.openai_api_key is None:
+            k = os.environ.get("OPENAI_API_KEY")
+            if k:
+                self.openai_api_key = k
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
