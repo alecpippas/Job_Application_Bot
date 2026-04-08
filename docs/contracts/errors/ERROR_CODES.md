@@ -6,7 +6,7 @@ Define a stable, cross-layer error taxonomy used by backend services, browser ru
 
 ## Status
 
-- Current status: `Approved (Milestone 1 reconciled baseline)`
+- Current status: `Approved (Milestone 1 + M2.1 discovery-intent extension)`
 - Primary drafting owners: backend/data agent and browser automation builder agent
 - Review partners: frontend agent and infra/QA agent
 - Reconciliation owner: planner/reviewer agent
@@ -56,7 +56,7 @@ This document is informative for:
 - `LLM_*`: reasoning/structured-output failures
 - `SYSTEM_*`: infrastructure, unexpected runtime, and internal failures
 - `CONFIG_*`: local config loading and validation failures
-- `DISCOVERY_*`: job ingestion and ranking pipeline failures
+- `DISCOVERY_*`: job ingestion and ranking pipeline failures (including intent validation and external search/crawl resolution)
 - `ARTIFACT_*`: file/blob/artifact persistence and retrieval failures
 - `RATE_LIMIT_*`: pacing/cooldown/concurrency gate failures
 - `RUN_*`: application run lifecycle and transition failures
@@ -101,6 +101,11 @@ This document is informative for:
 | `DISCOVERY_SOURCE_UNAVAILABLE` | One or more discovery connectors unavailable | yes | 503 |
 | `DISCOVERY_NORMALIZATION_FAILED` | Raw source payload cannot be normalized | yes | 500 |
 | `DISCOVERY_RUN_NOT_FOUND` | Discovery run resource missing | no | 404 |
+| `DISCOVERY_INTENT_INVALID` | `intent` payload failed validation (missing required fields, contradictory limits, empty target set where forbidden) | no | 422 |
+| `DISCOVERY_SEARCH_FAILED` | External search or aggregator API failed or returned unusable results | yes | 502 |
+| `DISCOVERY_ROBOTS_DENIED` | Fetch blocked by robots policy or operator domain rules for this run | no | 403 |
+| `DISCOVERY_TARGET_RESOLUTION_FAILED` | Could not resolve a careers URL or employer target within the run (may appear on per-target records; terminal run may use this or `SYSTEM_INTERNAL_ERROR`) | no | 500 |
+| `DISCOVERY_ATS_UNRESOLVED` | Careers page reached but ATS parameters could not be extracted (per-target/board; non-fatal for other targets) | no | 500 |
 | `JOB_NOT_FOUND` | Job resource missing | no | 404 |
 | `APPLICATION_NOT_FOUND` | Application resource missing | no | 404 |
 | `APPLICATION_ALREADY_EXISTS` | Application already exists for job/profile pair | no | 409 |
@@ -198,3 +203,4 @@ This document is informative for:
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline taxonomy completed with family prefixes, canonical leaf codes, retryability, and API mapping guidance.
 - Final planner/reviewer reconciliation added discovery/application/manual-task resource error coverage required by the approved API contracts.
+- **M2.1:** Added intent-driven discovery errors (`DISCOVERY_INTENT_INVALID`, `DISCOVERY_SEARCH_FAILED`, `DISCOVERY_ROBOTS_DENIED`, `DISCOVERY_TARGET_RESOLUTION_FAILED`, `DISCOVERY_ATS_UNRESOLVED`).

@@ -11,6 +11,9 @@ todos:
   - id: milestone-2
     content: Build backend services, persistence, and job discovery pipeline.
     status: completed
+  - id: milestone-2-1
+    content: Implement intent-driven discovery per MILESTONE_2_1 (runtime board resolution, DB shapes, settings migration).
+    status: pending
   - id: milestone-3
     content: Build the browser automation runtime and application state machine.
     status: pending

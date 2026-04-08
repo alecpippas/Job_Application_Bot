@@ -6,7 +6,7 @@ Define the public local API surface between the Python backend and the local ope
 
 ## Status
 
-- Current status: `Approved (Milestone 1 reconciled baseline)`
+- Current status: `Approved (Milestone 1 + M2.1 discovery-intent revision)`
 - Primary drafting owner: backend/data agent
 - Review partner: frontend agent
 - Reconciliation owner: planner/reviewer agent
@@ -33,6 +33,7 @@ This document is informative for:
 - [Runtime Contracts](../runtime/RUNTIME_CONTRACTS.md)
 - [Event Schemas](../events/EVENT_SCHEMAS.md)
 - [Error Codes](../errors/ERROR_CODES.md)
+- [Discovery intent and resolution](../../architecture/DISCOVERY_INTENT_AND_RESOLUTION.md) (informative product model; discovery request shapes below are normative)
 
 ## Conventions Used
 
@@ -288,15 +289,27 @@ Rules:
 
 #### `POST /api/discovery-runs`
 
-- Purpose: trigger discovery ingestion/ranking run.
-- Request fields: optional override `sources`, `max_jobs`, `dry_run`.
-- Success `202 data`: `discovery_run_id`, `status`.
-- Errors: `DISCOVERY_SOURCE_UNAVAILABLE`, `RATE_LIMIT_DISCOVERY_COOLDOWN`, `SYSTEM_INTERNAL_ERROR`.
+- Purpose: trigger one discovery ingestion/ranking pass over **many employers** and **many ATS backends** using an **intent** (what to find), not static per-board connector IDs in environment variables.
+- **Normative request body (preferred):** `intent` object plus optional top-level `dry_run`. The server SHOULD persist a snapshot of the intent on the `discovery_runs` row (see [DB Schema Stubs](../db/DB_SCHEMA_STUBS.md)).
+- **Top-level fields:** `intent` (object, required for preferred clients), optional `dry_run` (bool) — when true, resolve targets/boards without persisting normalized jobs (implementation-defined how much work runs).
+- **`intent` fields (all optional unless noted):**
+  - `mode` (required enum): `full` | `incremental` — `incremental` may skip already-seen employers/boards when persistence allows.
+  - `resolution_strategy` (required enum): `hybrid` | `search_only` | `static_seeds_only` — default product baseline is `hybrid` (search/crawl + on-page ATS resolution); see [Discovery intent and resolution](../../architecture/DISCOVERY_INTENT_AND_RESOLUTION.md).
+  - `target_companies` (array): objects with optional `name`, `domain`, `careers_url_hint` — seeds for enumeration; empty array means “derive targets from keywords/locations only” if other fields permit.
+  - `keywords` (array of strings), `locations` (array of strings): role/geo intent for search-assisted discovery.
+  - `remote_preference` (enum): `any` | `remote` | `onsite`.
+  - `max_companies` (int >= 1): cap employers processed this run.
+  - `max_jobs_per_board` (int >= 1): cap listings pulled per resolved board.
+  - `max_jobs_total` (int >= 1): optional global cap across the run.
+  - `allow_domains` / `deny_domains` (arrays of hostname patterns): safety filters; deny wins on overlap.
+- **Deprecated request body (compatibility only):** `sources` (array of connector names), `max_jobs` (int), `dry_run` (bool) — supported until removed; expresses the old “one configured connector per env var” model. New clients MUST send `intent`.
+- Success `202 data`: `discovery_run_id`, `status` (typically `queued`).
+- Errors: `DISCOVERY_INTENT_INVALID`, `DISCOVERY_SOURCE_UNAVAILABLE`, `DISCOVERY_SEARCH_FAILED`, `DISCOVERY_ROBOTS_DENIED`, `RATE_LIMIT_DISCOVERY_COOLDOWN`, `SYSTEM_INTERNAL_ERROR`.
 
 #### `GET /api/discovery-runs/{discovery_run_id}`
 
 - Purpose: fetch discovery run progress and completion state.
-- Success `data`: discovery run resource.
+- Success `data`: discovery run resource (extended shape below).
 - Errors: `DISCOVERY_RUN_NOT_FOUND`, `SYSTEM_INTERNAL_ERROR`.
 
 #### `GET /api/jobs`
@@ -431,7 +444,7 @@ Rules:
 - `JobRankingSummary`: `score`, `rank`, `signals` (object with optional `title`, `semantic`, `location`, `recency`, `penalty` numeric fields), optional `explanation_ref`
 - `Job`: `id`, `title`, `company_name`, `location_text`, `is_remote`, `canonical_url`, `status`, `ranking` (`JobRankingSummary`), `posted_at`, `discovered_at`
 - `PortalAccountMeta`: `id`, `portal_key`, `account_label`, `login_identifier_hint`, `session_status`, `last_validated_at`, optional `session_artifact_ref`
-- `DiscoveryRun`: `id`, `status`, `phase`, `source_count`, `jobs_seen`, `jobs_created`, `jobs_updated`, `error_code`, `started_at`, `finished_at`, `updated_at`
+- `DiscoveryRun`: `id`, `status`, `phase`, optional `sub_phase`, `resolution_strategy`, optional `intent_summary` (redacted object mirroring the accepted intent), progress counters `companies_targeted`, `companies_resolved`, `boards_resolved`, `companies_failed`, optional `robots_denied_count`, legacy `source_count` (connectors or boards touched; may mirror `boards_resolved`), `jobs_seen`, `jobs_created`, `jobs_updated`, optional `error_code`, `started_at`, `finished_at`, `updated_at`
 - `Application`: `id`, `job_id`, `profile_id`, `selected_resume_version_id`, `status`, `queued_at`, `submitted_at`, `last_run_id`, optional `submission_artifact_ref`, `updated_at`
 - `ManualTask`: `id`, `run_id`, `application_id`, `task_type`, `reason_code`, `status`, `instructions`, optional `context_ref`, `created_at`, `resolved_at`, `updated_at`
 - `ApplicationRun`: `id`, `application_id`, `job_id`, `profile_id`, `resume_version_id`, `status`, `pause_reason`, `failure_code`, `current_step_id`, `profile_snapshot_ref`, `last_checkpoint_at`, optional `portal_session_id`, optional `submission_artifact_id`, `started_at`, `ended_at`, `updated_at`
@@ -448,9 +461,11 @@ Rules:
 
 - Should artifacts support byte-range streaming in M2 for large traces/videos?
 - Should manual task resolution also support a typed `field_patch` contract in M2 for richer edit-and-resume workflows?
+- Should `POST /api/discovery-runs` accept a `discovery_intent_preset_id` to reference stored intents once a presets API exists?
 
 ## Change Log
 
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline API contracts completed, including envelope rules, endpoint groups, and streaming semantics.
 - Final planner/reviewer reconciliation aligned run/resource shapes, pagination, discovery progress, manual-task APIs, validation details, and stream projection rules.
+- **M2.1:** Replaced env-scalar discovery configuration with **intent-driven** `POST /api/discovery-runs` body; extended `DiscoveryRun` progress fields; deprecated legacy `sources`/`max_jobs` request shape; added discovery errors per [Error Codes](../errors/ERROR_CODES.md).

@@ -10,8 +10,8 @@ Authoritative documentation for build-agent contracts and runtime/application co
 
 ## Status
 
-- Current status: `Approved (Milestone 1 reconciled baseline)`
-- This index and the linked docs now reflect the final Milestone 1 reconciliation pass.
+- Current status: `Approved (Milestone 1 + M2.1 discovery-intent revision)`
+- This index and the linked docs reflect Milestone 1 reconciliation plus post–M2 discovery contract updates.
 
 ## Scope
 
@@ -48,6 +48,7 @@ This folder owns the normative contract documentation for:
 ## Index
 
 - [Contract Conventions](CONVENTIONS.md)
+- [Discovery intent and resolution](../architecture/DISCOVERY_INTENT_AND_RESOLUTION.md) (architecture; discovery product model)
 - [DB Schema Stubs](db/DB_SCHEMA_STUBS.md)
 - [API Contracts](api/API_CONTRACTS.md)
 - [Runtime Contracts](runtime/RUNTIME_CONTRACTS.md)
@@ -65,3 +66,4 @@ This folder owns the normative contract documentation for:
 
 - Initial Milestone 1 seeding structure added by planner/reviewer agent.
 - Final Milestone 1 reconciliation approved baseline contract set and added cross-doc alignment updates.
+- **M2.1:** Intent-driven discovery updates across API, DB stubs, local config scope, and error codes; linked architecture doc.

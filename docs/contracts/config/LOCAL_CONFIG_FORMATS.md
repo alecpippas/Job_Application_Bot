@@ -6,7 +6,7 @@ Define the local-only configuration files used for credentials, applicant profil
 
 ## Status
 
-- Current status: `Approved (Milestone 1 reconciled baseline)`
+- Current status: `Approved (Milestone 1 + M2.1 discovery-scope clarification)`
 - Primary drafting owner: backend/data agent
 - Review partners: browser automation builder agent and infra/QA agent
 - Reconciliation owner: planner/reviewer agent
@@ -103,6 +103,12 @@ Provide login credentials and account-level portal overrides. This is the only c
 
 - `<portal_key>` MUST be lowercase `snake_case` and stable (e.g. `greenhouse`, `lever`, `workday`).
 - Unknown portal keys are allowed but ignored unless runtime has a matching connector.
+
+#### Discovery vs application credentials (normative, M2.1)
+
+- **`portal_accounts.local.toml` is for apply-time login automation**, not for configuring which job boards to crawl or for storing per-employer ATS board identifiers (Greenhouse board tokens, Ashby org slugs, etc.).
+- **Discovery “what to find”** is expressed via the **discovery intent** API (`POST /api/discovery-runs`) and persisted snapshots on `discovery_runs` / related tables per [DB Schema Stubs](../db/DB_SCHEMA_STUBS.md), not as a primary model of `JOB_BOT_DISCOVERY_*` scalars in `.env`.
+- **Integration secrets** (web search API keys, optional LLM keys) MAY remain in environment variables or in a future `runtime.local.toml` section as **non-per-employer** secrets; they MUST NOT be confused with per-board connector parameters. See [Discovery intent and resolution](../../architecture/DISCOVERY_INTENT_AND_RESOLUTION.md).
 
 ### `config/profile.local.toml`
 
@@ -222,6 +228,11 @@ Control runtime behavior, OpenAI model selection, pacing, retries, and artifact 
 - `retention_days` (int >= 1)
 - `compress_traces` (bool)
 
+#### `discovery` optional table (M2.1, informative)
+
+- When present, supplies **defaults and safety tuning** for discovery (rate limits, max concurrency). Vendor API keys for search SHOULD prefer environment variables unless explicitly added here in a later revision.
+- Example optional keys (not all required in any milestone): `default_resolution_strategy`, `max_concurrent_origin_fetches`, `user_agent_suffix`.
+
 ## Minimal Example Shapes (Informative)
 
 ```toml
@@ -309,3 +320,4 @@ traces_dir = "data/artifacts/traces"
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline local config contracts completed with required keys, validation behavior, and security boundaries.
 - Reviewed during final planner/reviewer reconciliation; remains approved with deferred CI/secret-scan enforcement follow-up captured in Milestone 1.
+- **M2.1:** Clarified that `portal_accounts` is for application login, not discovery board configuration; documented optional `discovery` tuning table; aligned with intent-driven discovery contracts.

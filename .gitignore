@@ -1,3 +1,7 @@
+# Local secrets (copy from .env.example)
+.env
+.env.local
+
 config/*.local.toml
 config/*.local.yaml
 config/*.local.json

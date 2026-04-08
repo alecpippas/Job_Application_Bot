@@ -4,6 +4,15 @@
 
 Implement the Python control plane and data layer so jobs can be discovered, normalized, deduplicated, ranked, and exposed through the approved API contracts. Persist canonical entities in Postgres, embeddings in Qdrant, and wire local config loading. Prepare stable HTTP surfaces for Milestone 3 (runtime) and Milestone 4 (frontend) without implementing browser automation or the full operator UI.
 
+## Contract revision after M2 closeout (discovery)
+
+Milestone 2 was **accepted** against env-driven discovery configuration (see closeout notes below). The **normative contract for new discovery work** is now **intent-driven**: multi-company, multi-ATS, runtime board resolution — documented in [DISCOVERY_INTENT_AND_RESOLUTION.md](../architecture/DISCOVERY_INTENT_AND_RESOLUTION.md) and [MILESTONE_2_1.md](MILESTONE_2_1.md). Implementation should converge to those documents without reopening M2’s approval for the shell already delivered.
+
+| Topic | M2 as delivered (closeout) | Normative target (M2.1) |
+| --- | --- | --- |
+| Discovery configuration | Scalar env vars per connector (e.g. Greenhouse board token, Ashby slug) | `POST /api/discovery-runs` **intent** + DB snapshots; per-board params in `resolved_boards` / runtime |
+| `portal_accounts.local.toml` | Correctly used for portal metadata / login | Unchanged: **apply credentials only**, not discovery board IDs ([LOCAL_CONFIG_FORMATS.md](../contracts/config/LOCAL_CONFIG_FORMATS.md)) |
+
 ## Status
 
 - Current status: `Approved (Milestone 2 reconciled baseline)`
@@ -36,6 +45,7 @@ Treat these as normative unless an explicit contract-update milestone is opened:
 - `docs/contracts/api/API_CONTRACTS.md`
 - `docs/contracts/errors/ERROR_CODES.md`
 - `docs/contracts/config/LOCAL_CONFIG_FORMATS.md`
+- `docs/architecture/DISCOVERY_INTENT_AND_RESOLUTION.md` and `docs/milestones/MILESTONE_2_1.md` — **discovery configuration model** after the M2.1 contract revision (supersedes env-scalar discovery as the normative target for new work).
 
 Informative for M2 (runtime consumes in M3; still align names and enums):
 
@@ -138,10 +148,11 @@ Out of scope for M2 code ownership:
 
 - **Behavior:** `GET /api/application-runs/{run_id}/events/stream` sends `retry: 3000`, replays persisted events as `event: run_event`, then a comment heartbeat. M3 may attach a live producer without changing the route shape.
 
-### Discovery scope
+### Discovery scope (historical — pre–M2.1 contract)
 
-- **Greenhouse / Ashby** run when `JOB_BOT_DISCOVERY_GREENHOUSE_BOARD_TOKEN` / `JOB_BOT_DISCOVERY_ASHBY_ORG_SLUG` are set.
-- **Lever** and **generic** scrapers are gated by `JOB_BOT_DISCOVERY_ENABLE_LEVER` (default off) and `JOB_BOT_DISCOVERY_ENABLE_GENERIC_SCRAPER` (default on), per variance risk in this milestone doc.
+- **Greenhouse / Ashby** ran when `JOB_BOT_DISCOVERY_GREENHOUSE_BOARD_TOKEN` / `JOB_BOT_DISCOVERY_ASHBY_ORG_SLUG` were set.
+- **Lever** and **generic** scrapers were gated by `JOB_BOT_DISCOVERY_ENABLE_LEVER` (default off) and `JOB_BOT_DISCOVERY_ENABLE_GENERIC_SCRAPER` (default on), per variance risk in this milestone doc.
+- **Superseded by** [MILESTONE_2_1.md](MILESTONE_2_1.md) for the intent-driven discovery model; retain this bullet as a record of the shipped M2 baseline only.
 
 ### Config
 
@@ -205,3 +216,4 @@ Milestone 2 is **accepted as complete** against this document’s deliverables a
 - Milestone 2 document drafted by planner/reviewer agent to kick off backend, persistence, and discovery work.
 - Backend/data agent implemented FastAPI, persistence, discovery, tests, and smoke; closeout notes appended.
 - Planner/reviewer agent completed reconciliation and acceptance pass; status set to approved baseline.
+- Added **contract revision** summary and pointer to [MILESTONE_2_1.md](MILESTONE_2_1.md) after discovery configuration model was overhauled (intent-driven discovery).

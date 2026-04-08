@@ -6,7 +6,7 @@ Define the canonical Postgres schema stubs for Milestone 1 so backend, runtime, 
 
 ## Status
 
-- Current status: `Approved (Milestone 1 reconciled baseline)`
+- Current status: `Approved (Milestone 1 + M2.1 discovery-intent extension)`
 - Primary drafting owner: backend/data agent
 - Reconciliation owner: planner/reviewer agent
 
@@ -75,6 +75,8 @@ All externally sourced entities SHOULD include:
 - `cover_letters.id` -> `cover_`
 - `answer_bank.id` -> `answer_`
 - `discovery_runs.id` -> `disc_run_`
+- `discovery_targets.id` -> `disc_tgt_`
+- `resolved_boards.id` -> `disc_board_`
 - `jobs.id` -> `job_`
 - `job_sources.id` -> `job_src_`
 - `job_rankings.id` -> `rank_`
@@ -166,10 +168,34 @@ All externally sourced entities SHOULD include:
 - Purpose: persisted progress and result summary for one discovery ingestion/ranking pass.
 - PK: `id`
 - FKs: `profile_id -> profiles.id`
-- Required columns: `status`, `phase`, `source_count`, `jobs_seen`, `jobs_created`, `jobs_updated`, `error_code`, `started_at`, `finished_at`, `created_at`, `updated_at`
+- Required columns: `status`, `phase`, optional `sub_phase`, `resolution_strategy`, `source_count`, `companies_targeted`, `companies_resolved`, `boards_resolved`, `companies_failed`, `robots_denied_count`, `jobs_seen`, `jobs_created`, `jobs_updated`, `error_code`, `started_at`, `finished_at`, `created_at`, `updated_at`
+- Optional columns: `intent_snapshot_json` (JSON document of the accepted [discovery intent](../../architecture/DISCOVERY_INTENT_AND_RESOLUTION.md)); legacy rows may omit until backfilled.
 - Status field: `status` (`queued`, `running`, `completed`, `failed`, `cancelled`)
 - Notable uniqueness: none
-- Related contracts: discovery run APIs and discovery pipeline reporting
+- Related contracts: discovery run APIs and discovery pipeline reporting; `POST /api/discovery-runs` in [API Contracts](../api/API_CONTRACTS.md)
+- Notes: `source_count` remains for backward compatibility (e.g. distinct connectors or boards touched); `boards_resolved` is the preferred progress counter for intent-driven runs.
+
+#### `discovery_targets`
+
+- Purpose: optional per-employer rows for a discovery run (supports progress UI and manual resolution tasks when automatic careers URL resolution fails).
+- PK: `id`
+- FKs: `discovery_run_id -> discovery_runs.id`
+- Required columns: `company_name`, `status`, `created_at`, `updated_at`
+- Optional columns: `domain_guess`, `careers_url_resolved`, `priority`, `error_code`
+- Status field: `status` (`pending`, `resolving`, `resolved`, `failed`, `skipped`)
+- Notable uniqueness: none (same employer may appear in multiple runs)
+- Related contracts: intent-driven discovery; may be omitted if the implementation stores targets only inside `intent_snapshot_json` until expanded.
+
+#### `resolved_boards`
+
+- Purpose: audit trail of ATS boards resolved at **runtime** (e.g. Greenhouse `board_token`, Ashby org slug, Lever base URL) — not copied from static env config.
+- PK: `id`
+- FKs: `discovery_run_id -> discovery_runs.id`, optional `discovery_target_id -> discovery_targets.id`
+- Required columns: `vendor`, `connector_params_json`, `status`, `created_at`, `updated_at`
+- Optional columns: `careers_url`, `source_url`, `confidence`, `error_code`
+- Status field: `status` (`resolved`, `failed`, `skipped`)
+- Notable uniqueness: none (same logical board may be re-resolved across runs; dedupe of `jobs` uses `jobs.fingerprint` / source identity)
+- Related contracts: connector parameter shapes are vendor-specific JSON; must not be required in `.env` as the primary configuration model.
 
 #### `job_sources`
 
@@ -256,6 +282,7 @@ All externally sourced entities SHOULD include:
 - Deleting a `profiles` row is out of scope for M1 and should be blocked once dependent rows exist.
 - Deleting `jobs` with linked `applications` is forbidden.
 - Deleting `application_runs` with linked `application_steps` is forbidden.
+- Deleting a `discovery_runs` row SHOULD cascade or block on `discovery_targets` and `resolved_boards` per implementation policy (local desktop: cascade is acceptable).
 - Mutable tables SHOULD update `updated_at` on every write.
 
 ## Open Questions
@@ -269,3 +296,4 @@ All externally sourced entities SHOULD include:
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline schema stubs completed with canonical table definitions and constraints.
 - Final planner/reviewer reconciliation added `discovery_runs` persistence required for the approved discovery progress API.
+- **M2.1:** Extended `discovery_runs` for intent snapshots and multi-stage progress; added `discovery_targets` and `resolved_boards` for employer-level and board-level resolution audit (see [MILESTONE_2_1](../../milestones/MILESTONE_2_1.md)).
