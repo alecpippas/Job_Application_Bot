@@ -40,3 +40,4 @@ job_application_bot.egg-info/SOURCES.txt
 job_application_bot.egg-info/dependency_links.txt
 job_application_bot.egg-info/requires.txt
 job_application_bot.egg-info/top_level.txt
+tests/test_api_contracts_m2.py

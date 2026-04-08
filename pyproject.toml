@@ -34,3 +34,10 @@ include = ["backend*"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "requires_db: needs Postgres (used by conftest skip logic)",
+]
