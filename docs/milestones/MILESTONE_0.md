@@ -14,3 +14,7 @@
 - each major path has a clear owner assignment
 - contract/schema doc targets are discoverable
 - local config examples exist while secrets remain gitignored
+
+## Related milestones
+
+- [Milestone 1](MILESTONE_1.md) · [Milestone 2](MILESTONE_2.md) · [Milestone 3](MILESTONE_3.md)

@@ -10,7 +10,7 @@ todos:
     status: completed
   - id: milestone-2
     content: Build backend services, persistence, and job discovery pipeline.
-    status: in_progress
+    status: completed
   - id: milestone-3
     content: Build the browser automation runtime and application state machine.
     status: pending

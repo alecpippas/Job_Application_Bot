@@ -6,7 +6,7 @@ Implement the Python control plane and data layer so jobs can be discovered, nor
 
 ## Status
 
-- Current status: `Draft` (active milestone)
+- Current status: `Approved (Milestone 2 reconciled baseline)`
 - Milestone owner: planner/reviewer agent
 - Execution lead: backend/data agent
 
@@ -154,6 +154,54 @@ Out of scope for M2 code ownership:
 - Lever and generic scrapers are higher variance; scope may narrow to Greenhouse + Ashby first with others behind feature flags.
 - Rate limits and cooldowns: enforce minimal `RATE_LIMIT_*` behavior or document as M5 if only discovery is throttled lightly in M2.
 
+## Planner / Reviewer Reconciliation and Acceptance (M2 closeout)
+
+### Verdict
+
+Milestone 2 is **accepted as complete** against this document’s deliverables and acceptance criteria, subject to operators running **Postgres + migrations** (and Qdrant/OpenAI where discovery/embeddings are exercised). Automated contract tests in `tests/test_api_contracts_m2.py` **require a live Postgres**; they skip otherwise.
+
+### Evidence reviewed
+
+- **API surface:** `backend/api/routes.py` implements all contract route groups (profile, preferences, portal meta, resumes, cover letters, answer bank, discovery, jobs, applications, application runs, manual tasks, events replay + SSE, artifacts). An additional **`GET /api/artifacts/{artifact_id}/download`** supports the documented `download_url` pattern; treat as an additive implementation detail.
+- **Persistence:** `backend/db/models.py` and `backend/db/migrations/versions/20260407_0001_initial_schema.py` align with `DB_SCHEMA_STUBS.md` (including `discovery_runs`, `run_events`, domain tables).
+- **Discovery / ranking / Qdrant:** `backend/discovery/` and `backend/core/qdrant_store.py`, `embeddings.py` implement the M2 pipeline; feature flags and env-driven connectors match the milestone closeout section.
+- **Config:** `backend/core/config_loader.py` and portal meta route align with `LOCAL_CONFIG_FORMATS.md`.
+- **Operator docs:** `backend/README.md` and `infra/README.md` document run, compose, migrations, smoke, and Postgres-only events.
+- **QA artifacts:** `tests/test_api_contracts_m2.py`, `tests/conftest.py`, `infra/smoke_m2.py` support envelope and error-code checks.
+
+### Contract vs implementation notes (resolved or deferred)
+
+| Topic | Resolution |
+| --- | --- |
+| Events in Mongo vs Postgres | **Resolved:** append-only events in Postgres `run_events`; no Mongo requirement for M2. |
+| SSE without Playwright | **Resolved:** replay + heartbeat per closeout; route shape stable for M3. |
+| Replay `cursor` semantics | **Accepted for M2:** implementation uses an **opaque offset** into the ordered event list for the run. **Deferred:** migrate to **keyset / `event_id`-based** cursors if concurrent inserts or very large streams require it (M3/M5). |
+| `event_id` in API vs DB | **Resolved:** API exposes `event_id` mapped from `RunEvent.id` (stable `evt_`-prefixed IDs per `backend/core/ids.py` usage in writers). |
+| Artifact download | **Additive:** `GET /api/artifacts/{id}/download` not listed in `API_CONTRACTS.md`; does not conflict with `GET /api/artifacts/{id}` metadata contract. Optional doc line in M3 or a small contract appendix. |
+
+### Verification command (local)
+
+1. `docker compose -f infra/docker-compose.yml up -d`
+2. `pip install -e .` (repo root)
+3. `alembic -c backend/db/alembic.ini upgrade head`
+4. `uvicorn backend.api.main:app --host 127.0.0.1 --port 8000`
+5. `python -m pytest tests/test_api_contracts_m2.py -q`
+6. Optional: `python infra/smoke_m2.py` (or `--skip-discovery` / `--allow-missing-discovery-sources` per env)
+
+### Approved deferred follow-ups (post-M2)
+
+- Keyset or `event_id`-stable replay cursors for large or concurrent event streams.
+- Expand contract tests to cover SSE line format, run start/pause transitions, and Qdrant point round-trip (requires fixtures or mocks).
+- Document `GET /api/artifacts/{id}/download` in `API_CONTRACTS.md` if you want strict doc/parity.
+- CI job: Postgres service + pytest on PR (infra/QA).
+- Broader `RATE_LIMIT_*` enforcement beyond discovery cooldown (per M5).
+
+## Next Milestone
+
+- [Milestone 3: Browser automation runtime](MILESTONE_3.md) — *create when kicking off M3; see master plan.*
+
 ## Change Log
 
 - Milestone 2 document drafted by planner/reviewer agent to kick off backend, persistence, and discovery work.
+- Backend/data agent implemented FastAPI, persistence, discovery, tests, and smoke; closeout notes appended.
+- Planner/reviewer agent completed reconciliation and acceptance pass; status set to approved baseline.
