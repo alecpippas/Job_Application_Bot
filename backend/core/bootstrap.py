@@ -46,6 +46,7 @@ def ensure_bootstrap_data(db: Session) -> None:
             updated_at=_utcnow(),
         )
         db.add(p)
+        db.flush()
         pref = JobPreferences(
             id=new_id("pref"),
             profile_id=pid,
@@ -81,6 +82,7 @@ def ensure_bootstrap_data(db: Session) -> None:
         updated_at=_utcnow(),
     )
     db.add(p)
+    db.flush()
     pref = JobPreferences(
         id=new_id("pref"),
         profile_id=pid,
