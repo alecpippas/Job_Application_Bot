@@ -35,9 +35,9 @@ Treat these as normative for Milestone 3 unless an explicit contract-update task
 | Document                                                                          | Role in M3                                                                                                             |
 | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | [CONVENTIONS.md](../contracts/CONVENTIONS.md)                                     | Naming, precedence, change control                                                                                     |
-| [RUNTIME_CONTRACTS.md](../contracts/runtime/RUNTIME_CONTRACTS.md)                 | `ObservedPage`, `FormField`, actions, `ApplicationRun`, failures, CAPTCHA, pLortal session shapes                      |
+| [RUNTIME_CONTRACTS.md](../contracts/runtime/RUNTIME_CONTRACTS.md)                 | `ObservedPage`, `FormField`, actions, `ApplicationRun`, failures, CAPTCHA, portal session shapes                         |
 | [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md) | Legal `RunStatus` transitions, pause reasons, terminal rules                                                           |
-| [EVENT_SCHEMAS.md](../contracts/events/EVENT_SCHEMAS.md)                          | Envelopes, event families (`page_observed`, `action_`*, `llm_decision_made`, `run_paused`, `state_transitioned`, etc.) |
+| [EVENT_SCHEMAS.md](../contracts/events/EVENT_SCHEMAS.md)                          | Envelopes, event families (`page_observed`, `action_*`, `llm_decision_made`, `run_paused`, `state_transitioned`, etc.)   |
 | [ERROR_CODES.md](../contracts/errors/ERROR_CODES.md)                              | `RUN_*`, `CAPTCHA_*`, `AUTH_*`, and other codes surfaced on failures and pauses                                        |
 | [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md)                             | Run control, manual tasks, events replay, SSE stream, artifacts (including download pattern noted in M2 closeout)      |
 | [LOCAL_CONFIG_FORMATS.md](../contracts/config/LOCAL_CONFIG_FORMATS.md)            | Portal credentials, session storage expectations; **not** discovery board configuration                                |
@@ -151,12 +151,38 @@ Consume without redesigning:
 
 **Conflicts to escalate early:** schema gaps (missing checkpoint blob columns, session storage keys), API gaps (no way to inject operator input for resume), or contract ambiguity between [RUNTIME_CONTRACTS.md](../contracts/runtime/RUNTIME_CONTRACTS.md) and [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md).
 
+## Review checkpoint: Backend/Data cleanup (M3-B → M3-C)
+
+**Reviewer:** planner/reviewer agent  
+**Inputs:** `M3-B_to_M3-C_diff.txt`, workspace follow-up (contracts package, `backend/db/migrations/versions/20260409_m3_submission_artifact_fk.py`, `backend/runtime/event_log.py`).
+
+### Verdict
+
+- **Productive:** Yes. Centralizes run/event wire shapes in `backend/contracts/projections.py`, adds `StartRunRequest` in `backend/contracts/run_control.py`, wires `routes.py` to those helpers, adds a **real FK** from `application_runs.submission_artifact_id` to `artifacts.id` with `ON DELETE SET NULL` (migration present), and removes duplicate projection logic from `backend/runtime/event_log.py`.
+- **Ownership (consequential):** **No material violation.** All primary edits sit in backend/data-owned trees: `backend/api/`, `backend/db/`, `backend/contracts/`. One file under `backend/runtime/` was touched **only** to delete duplicated projection code after moving the canonical mapper to `backend/contracts/` — appropriate coordination, but **not** a pattern to repeat without a short note or joint review.
+
+### Findings (by severity)
+
+| Severity | Finding |
+|----------|---------|
+| **Low** | **Runtime file touched:** `backend/runtime/event_log.py` is browser-agent-owned per `FILE_OWNERSHIP.md`. Backend/data removed `event_to_projection` here (duplicate of `run_event_to_projection`). **Outcome:** Acceptable deduplication; **future:** prefer browser agent or explicit planner acknowledgment for any non-trivial runtime edits. |
+| **Low** | **Milestone doc:** Backend/data reformatted `MILESTONE_3.md` tables; **planner** owns `docs/milestones/`. That introduced typos (`pLortal`, broken `` `action_*` ``). **Outcome:** Corrected in planner review. |
+| **Info** | **`POST /api/application-runs/{run_id}/pause`:** Now only when `status == "running"` (was `running` or `queued`). Aligns with [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md) — there is no `queued → paused` transition; use **cancel** for `queued`. |
+| **Info** | **`POST /api/application-runs/start`:** Empty/missing `resume_version_id` is rejected via Pydantic on `StartRunRequest` (`min_length=1`) instead of a hand-built `VALIDATION_REQUIRED_FIELD_MISSING` envelope. **Follow-up:** confirm `tests/` and any client expect FastAPI’s default 422 body or align error handling if strict parity is required. |
+| **Info** | **Migration:** `20260409_m3_submission_artifact_fk.py` applies the FK; `models.py` matches. |
+
+### Outcome
+
+Backend/data cleanup is **approved as in-scope** for the stated goal (shared models, routes, schema integrity). This checkpoint **does not** substitute full Milestone 3 acceptance (browser runtime, pauses, checkpoints, etc.).
+
+---
+
 ## Reconciliation Outcomes at Closeout *(fill when M3 is accepted)*
 
 - **Verdict:** TBD — `Accepted` / `Accepted with documented deviations` / `Not accepted`
-- **Evidence reviewed:** TBD — PRs, test logs, manual demo notes
+- **Evidence reviewed:** TBD — PRs, test logs, manual demo notes; **interim:** Backend/Data cleanup review (M3-B → M3-C) recorded above
 - **Contract vs implementation deltas:** TBD — table of doc updates or deferred follow-ups
-- **Follow-ups for M4/M5:** TBD — e.g. strict OpenAPI parity, keyset event cursors, CI browser matrix
+- **Follow-ups for M4/M5:** TBD — e.g. strict OpenAPI parity, keyset event cursors, CI browser matrix; **from M3-B→C:** optional 422-shape parity for `resume_version_id` validation
 
 ## Risks and Open Questions
 
@@ -174,4 +200,4 @@ Consume without redesigning:
 
 - Placeholder created during Milestone 2 closeout.
 - Finalized for implementation kickoff: purpose, owners, authoritative docs, deliverables, out of scope, acceptance criteria, handoffs, ownership constraints, closeout template.
-
+- Planner review: Backend/Data cleanup checkpoint (M3-B → M3-C); fixed typos in authoritative-doc table introduced during that pass.
