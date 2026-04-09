@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.db.base import Base
+# Base is just a wrapper class around the SQLAlchemy Base class, DeclarativeBase; it is used to define the database models (i.e. tables in the database)
 
 
 class Profile(Base):

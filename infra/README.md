@@ -16,7 +16,7 @@ Qdrant HTTP API: `http://localhost:6333` (set `JOB_BOT_QDRANT_URL` if different)
 
 ## Migrations
 
-With dependencies installed and `PYTHONPATH` set to the repo root:
+With dependencies installed and `PYTHONPATH` set to the repo root (via 'pip install -e .'):
 
 ```bash
 alembic -c backend/db/alembic.ini upgrade head

@@ -15,6 +15,8 @@ backend/browser/overrides.py
 backend/browser/playwright_driver.py
 backend/browser/verifier.py
 backend/contracts/__init__.py
+backend/contracts/projections.py
+backend/contracts/run_control.py
 backend/core/__init__.py
 backend/core/bootstrap.py
 backend/core/config_loader.py
@@ -30,6 +32,7 @@ backend/db/session.py
 backend/db/migrations/env.py
 backend/db/migrations/versions/20260407_0001_initial_schema.py
 backend/db/migrations/versions/20260408_m21_intent_discovery.py
+backend/db/migrations/versions/20260409_m3_submission_artifact_fk.py
 backend/discovery/__init__.py
 backend/discovery/intent_schema.py
 backend/discovery/normalize.py

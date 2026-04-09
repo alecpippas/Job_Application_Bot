@@ -104,7 +104,7 @@ def load_profile_local_bootstrap(config_dir: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     try:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        data = tomllib.loads(path.read_text(encoding="utf-8")) # path.read_text(encoding="utf-8") reads the text of the file and returns it as a string; tomllib.loads(data) loads the TOML string into a dictionary
     except Exception:
         return None
     return data

@@ -57,10 +57,10 @@ def check_health(client: httpx.Client, base: str) -> None:
 def check_postgres(database_url: str) -> None:
     eng = create_engine(
         database_url,
-        pool_pre_ping=True,
-        connect_args={"connect_timeout": 8},
+        pool_pre_ping=True, # Pre-ping the connection to check if it's still alive, this allows the connection to be reused after a period of time.
+        connect_args={"connect_timeout": 8}, # Set the connection timeout to 8 seconds which means the connection will be closed if it's not used for 8 seconds.
     )
-    with eng.connect() as conn:
+    with eng.connect() as conn: #eng.connect().__enter__() returns conn, a connection object that is used to execute the query.
         conn.execute(text("SELECT 1"))
 
 
@@ -107,7 +107,7 @@ def run_discovery_flow(
         body = _legacy_discovery_body()
     for attempt in range(2):
         r = client.post(f"{base}/api/discovery-runs", json=body, timeout=60.0)
-        if r.status_code == 429:
+        if r.status_code == 429: # status code 429 is "Too Many Requests" which means the request was rate limited.
             if attempt == 0:
                 wait = COOLDOWN + 2
                 print(f"Discovery cooldown (429); waiting {wait}s and retrying once...", file=sys.stderr)
@@ -115,7 +115,7 @@ def run_discovery_flow(
                 continue
             r.raise_for_status()
         r.raise_for_status()
-        if r.status_code != 202:
+        if r.status_code != 202: # status code 202 is "Accepted" which means the request was accepted and will be processed in the background.
             raise RuntimeError(f"Expected 202 from discovery-runs, got {r.status_code}: {r.text[:500]}")
         break
     else:
@@ -205,7 +205,7 @@ def main() -> int:
         action="store_true",
         help="Only health + Postgres (+ optional Qdrant warn)",
     )
-    args = p.parse_args()
+    args = p.parse_args() # parse_args() returns a namespace object that contains the arguments.
     base = args.base_url.rstrip("/")
 
     try:
