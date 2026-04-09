@@ -24,6 +24,8 @@ from sqlalchemy.orm import Session
 
 from backend.api.deps import DbSession, ProfileDep, RequestId, SettingsDep
 from backend.api.envelope import decode_cursor, encode_cursor, error_envelope, success_envelope
+from backend.contracts.projections import application_run_to_resource, run_event_to_projection
+from backend.contracts.run_control import StartRunRequest
 from backend.core.config_loader import load_portal_accounts_config
 from backend.core.exceptions import ApiError
 from backend.core.ids import new_id
@@ -1111,12 +1113,6 @@ def get_application(
 # --- application runs ---
 
 
-class StartRunBody(BaseModel):
-    application_id: str | None = None
-    job_id: str | None = None
-    resume_version_id: str
-
-
 def _append_event(
     db: Session,
     *,
@@ -1153,25 +1149,8 @@ def start_run(
     db: DbSession,
     profile: ProfileDep,
     request_id: RequestId,
-    body: StartRunBody,
+    body: StartRunRequest,
 ):
-    if not body.resume_version_id:
-        raise ApiError(
-            "VALIDATION_REQUIRED_FIELD_MISSING",
-            "resume_version_id required",
-            http_status=422,
-            details={
-                "field_errors": [
-                    {
-                        "field_path": "resume_version_id",
-                        "code": "required",
-                        "message": "resume_version_id is required",
-                        "constraint": "non_empty",
-                    }
-                ],
-                "invalid_fields": ["resume_version_id"],
-            },
-        )
     rv = db.get(ResumeVersion, body.resume_version_id)
     if not rv:
         raise ApiError("RESUME_VERSION_NOT_FOUND", "Not found", http_status=404)
@@ -1252,8 +1231,8 @@ def pause_run(
     run = db.get(ApplicationRun, run_id)
     if not run or run.profile_id != profile.id:
         raise ApiError("RUN_NOT_FOUND", "Not found", http_status=404)
-    if run.status not in ("running", "queued"):
-        raise ApiError("RUN_TRANSITION_FORBIDDEN", "Cannot pause from this state", http_status=409)
+    if run.status != "running":
+        raise ApiError("RUN_TRANSITION_FORBIDDEN", "Can only pause a running execution", http_status=409)
     run.status = "paused"
     run.pause_reason = body.reason_note or "user_requested"
     run.updated_at = _utcnow()
@@ -1335,29 +1314,6 @@ def cancel_run(
     return success_envelope({"run_id": run.id, "status": run.status}, request_id)
 
 
-def _run_dict(run: ApplicationRun) -> dict[str, Any]:
-    return {
-        "id": run.id,
-        "application_id": run.application_id,
-        "job_id": run.job_id,
-        "profile_id": run.profile_id,
-        "resume_version_id": run.resume_version_id,
-        "status": run.status,
-        "pause_reason": run.pause_reason,
-        "failure_code": run.failure_code,
-        "current_step_id": run.current_step_id,
-        "profile_snapshot_ref": run.profile_snapshot_ref,
-        "last_checkpoint_at": run.last_checkpoint_at.isoformat().replace("+00:00", "Z")
-        if run.last_checkpoint_at
-        else None,
-        "portal_session_id": run.portal_session_id,
-        "submission_artifact_id": run.submission_artifact_id,
-        "started_at": run.started_at.isoformat().replace("+00:00", "Z") if run.started_at else None,
-        "ended_at": run.ended_at.isoformat().replace("+00:00", "Z") if run.ended_at else None,
-        "updated_at": run.updated_at.isoformat().replace("+00:00", "Z"),
-    }
-
-
 @router.get("/application-runs/{run_id}")
 def get_run(
     request: Request,
@@ -1369,7 +1325,7 @@ def get_run(
     run = db.get(ApplicationRun, run_id)
     if not run or run.profile_id != profile.id:
         raise ApiError("RUN_NOT_FOUND", "Not found", http_status=404)
-    return success_envelope(_run_dict(run), request_id)
+    return success_envelope(application_run_to_resource(run), request_id)
 
 
 @router.get("/application-runs")
@@ -1396,7 +1352,7 @@ def list_runs(
     rows.sort(key=lambda r: r.updated_at.timestamp(), reverse=True)
     off = decode_cursor(cursor)
     page = rows[off : off + limit]
-    items = [_run_dict(r) for r in page]
+    items = [application_run_to_resource(r) for r in page]
     next_off = off + limit
     has_more = next_off < len(rows)
     return success_envelope(
@@ -1511,24 +1467,6 @@ def resolve_task(
 # --- events & artifacts ---
 
 
-def _run_event_projection(ev: RunEvent) -> dict[str, Any]:
-    return {
-        "schema_version": ev.schema_version,
-        "event_id": ev.id,
-        "event_name": ev.event_name,
-        "occurred_at": ev.occurred_at.isoformat().replace("+00:00", "Z"),
-        "run_id": ev.run_id,
-        "step_id": ev.step_id,
-        "severity": ev.severity,
-        "producer": ev.producer,
-        "error_code": ev.error_code,
-        "artifact_ids": ev.artifact_ids,
-        "application_id": ev.application_id,
-        "job_id": ev.job_id,
-        "payload": ev.payload,
-    }
-
-
 @router.get("/application-runs/{run_id}/events")
 def replay_events(
     request: Request,
@@ -1555,7 +1493,7 @@ def replay_events(
     page = rows[off : off + limit]
     items = []
     for ev in page:
-        items.append(_run_event_projection(ev))
+        items.append(run_event_to_projection(ev))
     next_off = off + limit
     has_more = next_off < len(rows)
     return success_envelope(
@@ -1595,7 +1533,7 @@ def stream_events(
             )
             for ev in rows:
                 sent.add(ev.id)
-                line = json.dumps(_run_event_projection(ev), default=str)
+                line = json.dumps(run_event_to_projection(ev), default=str)
                 yield f"id: {ev.id}\nevent: run_event\ndata: {line}\n\n"
             idle_polls = 0
             while True:
@@ -1614,7 +1552,7 @@ def stream_events(
                         continue
                     sent.add(ev.id)
                     new_any = True
-                    line = json.dumps(_run_event_projection(ev), default=str)
+                    line = json.dumps(run_event_to_projection(ev), default=str)
                     yield f"id: {ev.id}\nevent: run_event\ndata: {line}\n\n"
                 if new_any:
                     idle_polls = 0

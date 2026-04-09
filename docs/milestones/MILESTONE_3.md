@@ -31,16 +31,18 @@ Deliver the **resumable application execution loop** end to end: a Python run co
 
 Treat these as normative for Milestone 3 unless an explicit contract-update task or planner approval says otherwise:
 
-| Document | Role in M3 |
-| --- | --- |
-| [CONVENTIONS.md](../contracts/CONVENTIONS.md) | Naming, precedence, change control |
-| [RUNTIME_CONTRACTS.md](../contracts/runtime/RUNTIME_CONTRACTS.md) | `ObservedPage`, `FormField`, actions, `ApplicationRun`, failures, CAPTCHA, portal session shapes |
-| [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md) | Legal `RunStatus` transitions, pause reasons, terminal rules |
-| [EVENT_SCHEMAS.md](../contracts/events/EVENT_SCHEMAS.md) | Envelopes, event families (`page_observed`, `action_*`, `llm_decision_made`, `run_paused`, `state_transitioned`, etc.) |
-| [ERROR_CODES.md](../contracts/errors/ERROR_CODES.md) | `RUN_*`, `CAPTCHA_*`, `AUTH_*`, and other codes surfaced on failures and pauses |
-| [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md) | Run control, manual tasks, events replay, SSE stream, artifacts (including download pattern noted in M2 closeout) |
-| [LOCAL_CONFIG_FORMATS.md](../contracts/config/LOCAL_CONFIG_FORMATS.md) | Portal credentials, session storage expectations; **not** discovery board configuration |
-| [DB_SCHEMA_STUBS.md](../contracts/db/DB_SCHEMA_STUBS.md) | `application_runs`, `application_steps`, `manual_tasks`, `run_events`, artifacts linkage |
+
+| Document                                                                          | Role in M3                                                                                                             |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [CONVENTIONS.md](../contracts/CONVENTIONS.md)                                     | Naming, precedence, change control                                                                                     |
+| [RUNTIME_CONTRACTS.md](../contracts/runtime/RUNTIME_CONTRACTS.md)                 | `ObservedPage`, `FormField`, actions, `ApplicationRun`, failures, CAPTCHA, pLortal session shapes                      |
+| [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md) | Legal `RunStatus` transitions, pause reasons, terminal rules                                                           |
+| [EVENT_SCHEMAS.md](../contracts/events/EVENT_SCHEMAS.md)                          | Envelopes, event families (`page_observed`, `action_`*, `llm_decision_made`, `run_paused`, `state_transitioned`, etc.) |
+| [ERROR_CODES.md](../contracts/errors/ERROR_CODES.md)                              | `RUN_*`, `CAPTCHA_*`, `AUTH_*`, and other codes surfaced on failures and pauses                                        |
+| [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md)                             | Run control, manual tasks, events replay, SSE stream, artifacts (including download pattern noted in M2 closeout)      |
+| [LOCAL_CONFIG_FORMATS.md](../contracts/config/LOCAL_CONFIG_FORMATS.md)            | Portal credentials, session storage expectations; **not** discovery board configuration                                |
+| [DB_SCHEMA_STUBS.md](../contracts/db/DB_SCHEMA_STUBS.md)                          | `application_runs`, `application_steps`, `manual_tasks`, `run_events`, artifacts linkage                               |
+
 
 Informative cross-reads:
 
@@ -137,13 +139,15 @@ Consume without redesigning:
 
 ## Ownership and Dependency Notes
 
-| Topic | Constraint |
-| --- | --- |
-| `backend/db/` migrations | **backend/data agent** (or planner-coordinated PR) |
-| New FastAPI routes | **backend/data agent** unless only internal imports from runtime into existing services |
-| `docs/contracts/*.md` | **planner/reviewer** or explicit contract-update milestone; runtime agent proposes diffs, does not silently norm |
-| `backend/contracts/` Python | **backend/data agent**; runtime may use or mirror types locally until shared extraction is agreed |
-| `tests/` Playwright/e2e | **infra/QA** can own; browser agent supplies hooks/fixtures as needed |
+
+| Topic                       | Constraint                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `backend/db/` migrations    | **backend/data agent** (or planner-coordinated PR)                                                               |
+| New FastAPI routes          | **backend/data agent** unless only internal imports from runtime into existing services                          |
+| `docs/contracts/*.md`       | **planner/reviewer** or explicit contract-update milestone; runtime agent proposes diffs, does not silently norm |
+| `backend/contracts/` Python | **backend/data agent**; runtime may use or mirror types locally until shared extraction is agreed                |
+| `tests/` Playwright/e2e     | **infra/QA** can own; browser agent supplies hooks/fixtures as needed                                            |
+
 
 **Conflicts to escalate early:** schema gaps (missing checkpoint blob columns, session storage keys), API gaps (no way to inject operator input for resume), or contract ambiguity between [RUNTIME_CONTRACTS.md](../contracts/runtime/RUNTIME_CONTRACTS.md) and [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md).
 
@@ -170,3 +174,4 @@ Consume without redesigning:
 
 - Placeholder created during Milestone 2 closeout.
 - Finalized for implementation kickoff: purpose, owners, authoritative docs, deliverables, out of scope, acceptance criteria, handoffs, ownership constraints, closeout template.
+

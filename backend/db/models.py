@@ -297,7 +297,9 @@ class ApplicationRun(Base):
     current_step_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     profile_snapshot_ref: Mapped[str] = mapped_column(String(256))
     portal_session_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    submission_artifact_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    submission_artifact_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("artifacts.id", ondelete="SET NULL"), nullable=True
+    )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_checkpoint_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

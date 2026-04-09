@@ -49,21 +49,3 @@ def emit_event(
     db.add(ev)
     db.flush()
     return ev
-
-
-def event_to_projection(ev: RunEvent) -> dict[str, Any]:
-    return {
-        "schema_version": ev.schema_version,
-        "event_id": ev.id,
-        "event_name": ev.event_name,
-        "occurred_at": ev.occurred_at.isoformat().replace("+00:00", "Z"),
-        "run_id": ev.run_id,
-        "step_id": ev.step_id,
-        "severity": ev.severity,
-        "producer": ev.producer,
-        "error_code": ev.error_code,
-        "artifact_ids": ev.artifact_ids,
-        "application_id": ev.application_id,
-        "job_id": ev.job_id,
-        "payload": ev.payload,
-    }

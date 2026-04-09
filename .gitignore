@@ -24,3 +24,7 @@ venv/
 # Frontend
 node_modules/
 dist/
+
+
+# MISCELLANEOUS
+M3-B_to_M3-C_diff.txt
