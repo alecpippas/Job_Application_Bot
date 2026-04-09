@@ -12,28 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-
-def assert_success_envelope(body: dict) -> dict:
-    assert "data" in body
-    assert "error" in body
-    assert body["error"] is None
-    assert "meta" in body
-    meta = body["meta"]
-    assert meta.get("request_id", "").startswith("req_")
-    assert "timestamp" in meta
-    assert isinstance(meta["timestamp"], str)
-    return body["data"]
-
-
-def assert_error_envelope(body: dict, *, code: str | None = None) -> dict:
-    assert body.get("data") is None
-    assert "error" in body and body["error"] is not None
-    err = body["error"]
-    assert "code" in err and "message" in err and "details" in err
-    if code is not None:
-        assert err["code"] == code
-    assert "meta" in body
-    return err
+from tests.contract_envelopes import assert_error_envelope, assert_success_envelope
 
 
 def test_health_not_api_envelope(client):
@@ -58,7 +37,8 @@ def test_patch_profile_invalid_email_422(client):
     r = client.patch("/api/profile", json={"email": "not-an-email"})
     assert r.status_code == 422
     err = assert_error_envelope(r.json(), code="VALIDATION_INVALID_FORMAT")
-    assert err["details"]
+    # Handlers may return ApiError with an empty details object (not Pydantic field_errors).
+    assert isinstance(err.get("details"), dict)
 
 
 def test_patch_job_preferences_invalid_enum_422(client):

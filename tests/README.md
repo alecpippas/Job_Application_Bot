@@ -23,8 +23,20 @@ If Postgres is not running, tests **skip** with a clear message.
 
 See `docs/handoffs/M2_1_INFRA_QA_HANDOFF.md` for migration revision and suggested follow-up tests (intent-path mocks).
 
+## Milestone 3 (run control + Playwright smoke)
+
+- `test_api_contracts_m3.py` — `POST /api/application-runs/start`, pause/resume/cancel semantics vs [APPLICATION_STATE_MACHINE.md](../docs/contracts/runtime/APPLICATION_STATE_MACHINE.md), `GET` run + `GET` events replay envelope vs [API_CONTRACTS.md](../docs/contracts/api/API_CONTRACTS.md), SSE `404` for missing run.
+- `test_playwright_chromium_launch_smoke` is in the same file (marker `playwright_ci`): launches Chromium headless (requires `playwright install chromium`).
+- Background worker is **stubbed** during pytest by default so run rows stay `queued` for transition tests; set `JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1` to exercise the real thread (see `infra/PLAYWRIGHT_CI.md`).
+
+```powershell
+pip install -e ".[dev]"
+playwright install chromium
+pytest tests/test_api_contracts_m3.py -q
+```
+
 ## Future
 
 - integration tests (full discovery against real connectors)
-- browser runtime tests
+- end-to-end browser runs against fixture HTML (with worker enabled)
 - recovery and failure-flow tests

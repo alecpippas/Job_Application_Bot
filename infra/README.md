@@ -48,3 +48,11 @@ Options:
 Wrappers: `infra/smoke.ps1` (PowerShell) and `infra/smoke.sh` (bash).
 
 **Full green legacy run:** configure connector env vars (see `.env.example`, `backend/README.md`). **Intent runs:** prefer `JOB_BOT_SERPAPI_API_KEY` and/or explicit `target_companies` with resolvable careers/ATS signals; see `docs/handoffs/M2_1_INFRA_QA_HANDOFF.md` section 4b.
+
+## Milestone 3: Playwright and CI parity
+
+- **Install path (local = CI):** [PLAYWRIGHT_CI.md](PLAYWRIGHT_CI.md) — `pip install -e ".[dev]"` then `playwright install --with-deps chromium` on Linux CI or `playwright install chromium` locally.
+- **CLI smoke** (no API required): `python infra/smoke_m3_playwright.py`
+- **GitHub Actions:** `.github/workflows/ci.yml` runs migrations, `pytest tests/`, and the CLI smoke script.
+
+Contract-style run-control tests live under `tests/test_api_contracts_m3.py`; the default pytest session **disables** the background runtime worker (see `tests/conftest.py`) so M3 API tests do not race Playwright.
