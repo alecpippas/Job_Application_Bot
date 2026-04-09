@@ -6,7 +6,7 @@ Deliver the **resumable application execution loop** end to end: a Python run co
 
 ## Status
 
-- Current status: `Not started` (ready for implementation kickoff)
+- Current status: `Approved with documented deviations (M3 closeout)`
 - Milestone owner: planner/reviewer agent
 - Execution lead: browser automation builder agent
 
@@ -177,12 +177,72 @@ Backend/data cleanup is **approved as in-scope** for the stated goal (shared mod
 
 ---
 
-## Reconciliation Outcomes at Closeout *(fill when M3 is accepted)*
+## Final planner/reviewer pass: contracts vs `backend/contracts/` vs runtime *(M3 closeout)*
 
-- **Verdict:** TBD — `Accepted` / `Accepted with documented deviations` / `Not accepted`
-- **Evidence reviewed:** TBD — PRs, test logs, manual demo notes; **interim:** Backend/Data cleanup review (M3-B → M3-C) recorded above
-- **Contract vs implementation deltas:** TBD — table of doc updates or deferred follow-ups
-- **Follow-ups for M4/M5:** TBD — e.g. strict OpenAPI parity, keyset event cursors, CI browser matrix; **from M3-B→C:** optional 422-shape parity for `resume_version_id` validation
+**Compared to:** `docs/contracts/` (runtime, state machine, events, API, errors), `backend/contracts/projections.py`, `backend/contracts/run_control.py`, and implementation under `backend/runtime/`, `backend/browser/`, `backend/api/routes.py` (run control), `backend/api/main.py` (lifespan worker).
+
+### `backend/contracts/` vs wire contracts
+
+| Area | Assessment |
+| --- | --- |
+| `ApplicationRunResource` / `application_run_to_resource` | Matches `API_CONTRACTS.md` run resource field set; tests validate via `ApplicationRunResource.model_validate` in `tests/test_api_contracts_m3.py`. |
+| `RunEventProjection` / `run_event_to_projection` | Matches API replay/SSE projection field catalog (`schema_version`, `event_id`, `event_name`, `occurred_at`, `run_id`, optional `step_id`, `severity`, `producer`, optional `error_code`, `artifact_ids`, optional `application_id`/`job_id`, `payload`). |
+| `StartRunRequest` | Aligns with `POST /api/application-runs/start`; missing `resume_version_id` maps to app-level `VALIDATION_INVALID_FORMAT` + `field_errors` via `RequestValidationError` handler in `main.py` (not legacy hand-built `VALIDATION_REQUIRED_FIELD_MISSING`). |
+
+### Runtime behavior vs normative docs
+
+| Topic | Assessment |
+| --- | --- |
+| State machine (`state_machine.py` + coordinator) | Legal transitions enforced for coordinator-driven changes; worker performs allowed `queued → running`. |
+| `POST .../pause` | Only from `running`; matches `APPLICATION_STATE_MACHINE.md` (no `queued → paused`). |
+| Verifier / `submitted` | `verify_submission` checks DOM/text/URL signals and demo fixture marker before `run_submitted` + `submitted` status — not submit-click-only. |
+| Events | Runtime emits `page_observed`, `action_planned`, `action_executed`, `action_failed`, `state_transitioned`, `run_paused`, `run_submitted`, `run_failed`, `manual_task_created`, `captcha_detected`, `auth_challenge_detected`, etc., consistent with `EVENT_SCHEMAS.md` families. |
+| Pause reasons | `captcha`, `low_confidence`, `manual_auth`, `recovery_failed`, `user_requested` (API pause) implemented in code paths. |
+| Checkpoints | JSON checkpoints persisted as artifacts; `load_latest_checkpoint` restores state across worker cycles. |
+| Reference fixture | `backend/runtime/fixtures/demo_apply.html` + `file://` URL documented in `backend/README.md`. |
+| Worker | Daemon thread started from FastAPI lifespan (`main.py`); claims `queued` runs with `SKIP LOCKED`. |
+
+---
+
+## Reconciliation Outcomes at Closeout
+
+- **Verdict:** **`Accepted with documented deviations`** — core M3 deliverables (observe → plan → act → verify → checkpoint, Playwright worker, contract-shaped events, shared Python projections) are in place and reviewed; listed deltas should be fixed or formally reconciled in docs/API in a follow-up (prefer early in M4/M5).
+
+- **Evidence reviewed:**
+  - Code: `backend/runtime/coordinator.py`, `worker.py`, `state_machine.py`, `planner.py`, `checkpoint.py`, `backend/browser/*`, `backend/api/main.py`, run routes in `backend/api/routes.py`
+  - Shared types: `backend/contracts/projections.py`, `backend/contracts/run_control.py`
+  - Tests: `tests/test_api_contracts_m3.py`, `tests/conftest.py` (worker stub default)
+  - Infra/CI: `infra/smoke_m3_playwright.py`, `infra/PLAYWRIGHT_CI.md`, `.github/workflows/ci.yml` (Postgres service, migrations, pytest, Playwright install + CLI smoke)
+  - Docs: `backend/README.md` (worker + demo fixture)
+
+- **Contract vs implementation deltas (deviations / follow-ups):**
+
+| ID | Severity | Topic | Notes |
+| --- | --- | --- | --- |
+| D1 | **Medium** | Resume transition | `POST /api/application-runs/{id}/resume` sets `status=queued`. **Forbidden** as `paused → queued` in [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md), which requires `paused → running`. **Rationale:** worker only claims `queued`; behavior is intentional for re-queue. **Follow-up:** align API to return `running` after synchronous handoff, or **amend contract** with planner approval; M4 UI must treat post-resume `queued` as normal (see [MILESTONE_4.md](MILESTONE_4.md)). |
+| D2 | **Low** | API pause events | Operator `POST .../pause` records `state_transitioned` with minimal payload (`to: paused`); does **not** emit `run_paused` with full pause payload per state machine “event expectations.” Runtime-initiated pauses **do** emit `run_paused`. |
+| D3 | **Low** | API vs runtime `state_transitioned` shape | Route handlers use compact payloads (`to`, `note`); coordinator uses `from_state` / `to_state` / `trigger` / `owner`. Consumers should not assume one payload shape for all `state_transitioned` rows. |
+| D4 | **Info** | E2E in default pytest | Worker is **stubbed** in `tests/conftest.py` unless `JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1`; default CI does **not** run full `demo_apply.html` submit loop. **Mitigation:** documented manual path + `infra/smoke_m3_playwright.py` + optional env for integration runs. |
+| D5 | **Info** | `GET /api/artifacts/{id}/download` | Still optional in `API_CONTRACTS.md` (M2 closeout); implementation exists. |
+| D6 | **Info** | `llm_decision_made` | Emitted when LLM path used; not required for deterministic-only demo fixture runs. |
+
+- **Follow-ups for M4/M5:** Resume API vs state machine (D1); optional unified `state_transitioned` / `run_paused` for API paths (D2–D3); optional pytest integration job with real worker + `file://` fixture (D4); contract line for artifact download (D5); keyset event cursors (M2 deferred).
+
+---
+
+## Acceptance criteria evaluation *(M3 closeout)*
+
+| Criterion | Result | Notes |
+| --- | --- | --- |
+| Queued run → success on reference fixture | **Pass (documented)** | `demo_apply.html` + `file://` + verifier; path documented in `backend/README.md`. Default pytest does not assert full loop (D4). |
+| State transitions match state machine | **Pass with deviation** | Coordinator + worker transitions align; **resume → `queued`** violates written matrix (D1). |
+| Pause paths (≥ two reasons) | **Pass (by implementation)** | `captcha`, `low_confidence`, `manual_auth`, `recovery_failed` in code; not all paths have dedicated automated tests. |
+| Resume + process restart from checkpoint | **Partial** | Checkpoint load/save implemented; **no** dedicated automated test for restart in repo; manual verification recommended. |
+| `submitted` only after verifier | **Pass** | `verify_submission` gate in coordinator. |
+| Cancel from `queued` or `running` | **Pass** | Covered in `test_cancel_queued_run_200`. |
+| Secrets not in events/logs by default | **Pass (review)** | Payloads use artifact ids and profile fields from DB; no portal password wiring in observed page events. |
+| Error codes from taxonomy | **Pass (spot-check)** | Uses `RUN_*`, `CAPTCHA_*`, `AUTH_*`, `LLM_*`, `SYSTEM_INTERNAL_ERROR`, etc.; API tests assert envelope codes. |
+| Ownership | **Pass** | Per M3-B→C review; runtime/browser primary; coordinated `backend/contracts` and API. |
 
 ## Risks and Open Questions
 
@@ -194,10 +254,11 @@ Backend/data cleanup is **approved as in-scope** for the stated goal (shared mod
 ## Related Milestones
 
 - Previous: [Milestone 2](MILESTONE_2.md) · [Milestone 2.1](MILESTONE_2_1.md)
-- Next: Milestone 4 (local frontend) — see [.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md](../../.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md); dedicated milestone doc not yet added
+- Next: [Milestone 4: Local frontend and operator UX](MILESTONE_4.md)
 
 ## Change Log
 
 - Placeholder created during Milestone 2 closeout.
 - Finalized for implementation kickoff: purpose, owners, authoritative docs, deliverables, out of scope, acceptance criteria, handoffs, ownership constraints, closeout template.
 - Planner review: Backend/Data cleanup checkpoint (M3-B → M3-C); fixed typos in authoritative-doc table introduced during that pass.
+- **M3 closeout:** final contract/`backend/contracts`/runtime review, reconciliation table, acceptance evaluation, status set to approved with documented deviations; next milestone doc added.

@@ -114,3 +114,4 @@ These items are accepted as post-M1 follow-up work and do not block M1 approval:
 
 - [Milestone 2: Backend, persistence, and discovery](MILESTONE_2.md) (approved)
 - [Milestone 3: Browser automation runtime](MILESTONE_3.md)
+- [Milestone 4: Local frontend and operator UX](MILESTONE_4.md)

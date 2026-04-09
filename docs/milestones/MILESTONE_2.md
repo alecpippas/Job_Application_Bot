@@ -209,7 +209,8 @@ Milestone 2 is **accepted as complete** against this document’s deliverables a
 
 ## Next Milestone
 
-- [Milestone 3: Browser automation runtime](MILESTONE_3.md) — *create when kicking off M3; see master plan.*
+- [Milestone 3: Browser automation runtime](MILESTONE_3.md)
+- [Milestone 4: Local frontend and operator UX](MILESTONE_4.md)
 
 ## Change Log
 
