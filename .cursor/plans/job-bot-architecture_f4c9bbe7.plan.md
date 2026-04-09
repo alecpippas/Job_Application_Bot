@@ -13,7 +13,7 @@ todos:
     status: completed
   - id: milestone-2-1
     content: Implement intent-driven discovery per MILESTONE_2_1 (runtime board resolution, DB shapes, settings migration).
-    status: pending
+    status: completed
   - id: milestone-3
     content: Build the browser automation runtime and application state machine.
     status: pending

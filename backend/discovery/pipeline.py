@@ -386,7 +386,7 @@ async def _run_intent_discovery(
             seen_keys.add(key)
             fetch_boards.append((b.vendor, b.connector_params_json))
             rb = ResolvedBoard(
-                id=new_id("res_board"),
+                id=new_id("disc_board"),
                 discovery_run_id=run_id,
                 discovery_target_id=dt.id,
                 vendor=b.vendor[:64],

@@ -1,6 +1,6 @@
-# Backend (Milestone 2)
+# Backend (Milestone 2 + M2.1 discovery)
 
-Python control plane: FastAPI, SQLAlchemy + Alembic (Postgres), Qdrant embeddings, OpenAI embeddings, discovery connectors, local config loading.
+Python control plane: FastAPI, SQLAlchemy + Alembic (Postgres), Qdrant embeddings, OpenAI embeddings, intent-driven discovery with runtime ATS resolution, local config loading.
 
 ## Prerequisites
 
@@ -27,12 +27,11 @@ Environment variables use the `JOB_BOT_` prefix (see `backend/core/settings.py`)
 | `JOB_BOT_QDRANT_URL` | Qdrant HTTP URL (default `http://localhost:6333`) |
 | `JOB_BOT_OPENAI_API_KEY` | OpenAI API key (or set `OPENAI_API_KEY`) |
 | `JOB_BOT_PUBLIC_BASE_URL` | Base URL for artifact `download_url` fields (default `http://127.0.0.1:8000`) |
-| `JOB_BOT_DISCOVERY_GREENHOUSE_BOARD_TOKEN` | Greenhouse public board token |
-| `JOB_BOT_DISCOVERY_ASHBY_ORG_SLUG` | Ashby public job board slug |
-| `JOB_BOT_DISCOVERY_LEVER_COMPANY_PAGE_URL` | Optional Lever careers URL (enable with `JOB_BOT_DISCOVERY_ENABLE_LEVER=true`) |
-| `JOB_BOT_DISCOVERY_GENERIC_CAREERS_URL` | Generic static careers page for fallback scraping |
+| `JOB_BOT_SERPAPI_API_KEY` | Optional SerpAPI key for intent-driven careers URL discovery (`hybrid` / `search_only` strategies) |
+| `JOB_BOT_DISCOVERY_*` (Greenhouse token, Ashby slug, Lever/generic URLs) | **Legacy only:** used when `POST /api/discovery-runs` is sent **without** `intent` (dry-run tests and backward compatibility). Normative discovery uses an `intent` body per `docs/contracts/api/API_CONTRACTS.md` and `docs/milestones/MILESTONE_2_1.md`. |
+| `JOB_BOT_DISCOVERY_ENABLE_LEVER` / `JOB_BOT_DISCOVERY_ENABLE_GENERIC_SCRAPER` | Feature flags; generic scraper can be used as fallback during intent resolution |
 
-Local TOML files under `config/` are described in `docs/contracts/config/LOCAL_CONFIG_FORMATS.md`. At minimum, discovery-related portal metadata reads expect `config/portal_accounts.local.toml` for `GET /api/portal-accounts/meta` (see contract).
+Local TOML files under `config/` are described in `docs/contracts/config/LOCAL_CONFIG_FORMATS.md`. `portal_accounts` is for **apply** login metadata (`GET /api/portal-accounts/meta`), not discovery board configuration.
 
 ## Database migrations
 
