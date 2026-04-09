@@ -44,7 +44,10 @@ class Settings(BaseSettings):
     # Config paths (repo root relative)
     config_dir: Path = Field(default_factory=lambda: Path("config"))
 
-    # Discovery connectors (optional; empty disables source)
+    # Optional web search (SerpAPI) for intent-driven careers URL discovery — not per-employer board config.
+    serpapi_api_key: str | None = None
+
+    # Discovery connectors (optional legacy; empty disables source for legacy POST without intent)
     discovery_greenhouse_board_token: str | None = None
     discovery_ashby_org_slug: str | None = None
     discovery_lever_company_page_url: str | None = None

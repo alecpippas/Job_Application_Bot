@@ -18,6 +18,7 @@ def canonicalize_url(url: str) -> str:
 
 
 def compute_fingerprint(company_name: str, title: str, canonical_url: str) -> str:
+    """Stable job identity for upserts; pairs with canonicalize_url for cross-source dedupe (M2.1)."""
     parts = [
         company_name.lower().strip(),
         title.lower().strip(),

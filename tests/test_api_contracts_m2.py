@@ -111,6 +111,12 @@ def test_job_queue_not_found_404(client):
     assert_error_envelope(r.json(), code="JOB_NOT_FOUND")
 
 
+def test_post_discovery_invalid_intent_422(client, no_discovery_cooldown):
+    r = client.post("/api/discovery-runs", json={"intent": {"mode": "full"}})
+    assert r.status_code == 422
+    assert_error_envelope(r.json(), code="DISCOVERY_INTENT_INVALID")
+
+
 def test_post_discovery_202_envelope(client, no_discovery_cooldown, monkeypatch: pytest.MonkeyPatch):
     async def fake_collect(*, sources=None, max_jobs=None):
         return [], 1
@@ -129,3 +135,6 @@ def test_post_discovery_202_envelope(client, no_discovery_cooldown, monkeypatch:
     d = assert_success_envelope(gr.json())
     assert d.get("status") == "completed"
     assert d.get("phase") == "completed"
+    assert "intent_summary" in d
+    assert "companies_targeted" in d
+    assert "boards_resolved" in d

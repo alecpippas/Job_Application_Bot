@@ -17,7 +17,7 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from backend.api.envelope import decode_cursor, encode_cursor, error_envelope, s
 from backend.core.config_loader import load_portal_accounts_config
 from backend.core.exceptions import ApiError
 from backend.core.ids import new_id
+from backend.discovery.intent_schema import parse_intent_dict, redact_intent_for_snapshot
 from backend.discovery.pipeline import check_discovery_cooldown, execute_discovery_pipeline
 from backend.db.models import (
     AnswerBankEntry,
@@ -741,6 +742,9 @@ def delete_answer(
 
 
 class DiscoveryPostBody(BaseModel):
+    model_config = {"extra": "ignore"}
+
+    intent: dict[str, Any] | None = None
     sources: list[str] | None = None
     max_jobs: int | None = None
     dry_run: bool = False
@@ -756,13 +760,16 @@ async def _discovery_bg(
     factory = get_session_factory()
     db = factory()
     try:
+        dr = db.get(DiscoveryRun, run_id)
+        intent_snapshot = dr.intent_snapshot_json if dr else None
         await execute_discovery_pipeline(
             db,
             run_id=run_id,
             profile_id=profile_id,
+            dry_run=dry_run,
+            intent_snapshot_json=intent_snapshot,
             sources=sources,
             max_jobs=max_jobs,
-            dry_run=dry_run,
         )
         db.commit()
     except Exception:
@@ -782,12 +789,34 @@ async def post_discovery(
     body: DiscoveryPostBody = Body(),
 ):
     check_discovery_cooldown()
+    intent_snapshot: dict[str, Any] | None = None
+    resolution_strategy: str | None = None
+    if body.intent is not None:
+        try:
+            parsed_intent = parse_intent_dict(body.intent)
+            intent_snapshot = redact_intent_for_snapshot(parsed_intent)
+            resolution_strategy = parsed_intent.resolution_strategy
+        except ValidationError as e:
+            raise ApiError(
+                "DISCOVERY_INTENT_INVALID",
+                "Invalid discovery intent.",
+                http_status=422,
+                details={"errors": e.errors()},
+            ) from e
     dr = DiscoveryRun(
         id=new_id("disc_run"),
         profile_id=profile.id,
         status="queued",
         phase="init",
+        sub_phase=None,
+        resolution_strategy=resolution_strategy,
+        intent_snapshot_json=intent_snapshot,
         source_count=0,
+        companies_targeted=0,
+        companies_resolved=0,
+        boards_resolved=0,
+        companies_failed=0,
+        robots_denied_count=0,
         jobs_seen=0,
         jobs_created=0,
         jobs_updated=0,
@@ -815,7 +844,15 @@ def _discovery_dict(dr: DiscoveryRun) -> dict[str, Any]:
         "id": dr.id,
         "status": dr.status,
         "phase": dr.phase,
+        "sub_phase": dr.sub_phase,
+        "resolution_strategy": dr.resolution_strategy,
+        "intent_summary": dr.intent_snapshot_json,
         "source_count": dr.source_count,
+        "companies_targeted": dr.companies_targeted,
+        "companies_resolved": dr.companies_resolved,
+        "boards_resolved": dr.boards_resolved,
+        "companies_failed": dr.companies_failed,
+        "robots_denied_count": dr.robots_denied_count,
         "jobs_seen": dr.jobs_seen,
         "jobs_created": dr.jobs_created,
         "jobs_updated": dr.jobs_updated,

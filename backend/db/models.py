@@ -210,13 +210,55 @@ class DiscoveryRun(Base):
     profile_id: Mapped[str] = mapped_column(String(64), ForeignKey("profiles.id"))
     status: Mapped[str] = mapped_column(String(32), default="queued")
     phase: Mapped[str] = mapped_column(String(64), default="init")
+    sub_phase: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    resolution_strategy: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    intent_snapshot_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     source_count: Mapped[int] = mapped_column(Integer, default=0)
+    companies_targeted: Mapped[int] = mapped_column(Integer, default=0)
+    companies_resolved: Mapped[int] = mapped_column(Integer, default=0)
+    boards_resolved: Mapped[int] = mapped_column(Integer, default=0)
+    companies_failed: Mapped[int] = mapped_column(Integer, default=0)
+    robots_denied_count: Mapped[int] = mapped_column(Integer, default=0)
     jobs_seen: Mapped[int] = mapped_column(Integer, default=0)
     jobs_created: Mapped[int] = mapped_column(Integer, default=0)
     jobs_updated: Mapped[int] = mapped_column(Integer, default=0)
     error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DiscoveryTarget(Base):
+    __tablename__ = "discovery_targets"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    discovery_run_id: Mapped[str] = mapped_column(String(64), ForeignKey("discovery_runs.id", ondelete="CASCADE"))
+    company_name: Mapped[str] = mapped_column(String(512))
+    status: Mapped[str] = mapped_column(String(32), default="pending")
+    domain_guess: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    careers_url_resolved: Mapped[str | None] = mapped_column(String(4096), nullable=True)
+    priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ResolvedBoard(Base):
+    __tablename__ = "resolved_boards"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    discovery_run_id: Mapped[str] = mapped_column(String(64), ForeignKey("discovery_runs.id", ondelete="CASCADE"))
+    discovery_target_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("discovery_targets.id", ondelete="SET NULL"), nullable=True
+    )
+    vendor: Mapped[str] = mapped_column(String(64))
+    connector_params_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(32), default="resolved")
+    careers_url: Mapped[str | None] = mapped_column(String(4096), nullable=True)
+    source_url: Mapped[str | None] = mapped_column(String(4096), nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
