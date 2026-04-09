@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -1510,6 +1511,24 @@ def resolve_task(
 # --- events & artifacts ---
 
 
+def _run_event_projection(ev: RunEvent) -> dict[str, Any]:
+    return {
+        "schema_version": ev.schema_version,
+        "event_id": ev.id,
+        "event_name": ev.event_name,
+        "occurred_at": ev.occurred_at.isoformat().replace("+00:00", "Z"),
+        "run_id": ev.run_id,
+        "step_id": ev.step_id,
+        "severity": ev.severity,
+        "producer": ev.producer,
+        "error_code": ev.error_code,
+        "artifact_ids": ev.artifact_ids,
+        "application_id": ev.application_id,
+        "job_id": ev.job_id,
+        "payload": ev.payload,
+    }
+
+
 @router.get("/application-runs/{run_id}/events")
 def replay_events(
     request: Request,
@@ -1536,23 +1555,7 @@ def replay_events(
     page = rows[off : off + limit]
     items = []
     for ev in page:
-        items.append(
-            {
-                "schema_version": ev.schema_version,
-                "event_id": ev.id,
-                "event_name": ev.event_name,
-                "occurred_at": ev.occurred_at.isoformat().replace("+00:00", "Z"),
-                "run_id": ev.run_id,
-                "step_id": ev.step_id,
-                "severity": ev.severity,
-                "producer": ev.producer,
-                "error_code": ev.error_code,
-                "artifact_ids": ev.artifact_ids,
-                "application_id": ev.application_id,
-                "job_id": ev.job_id,
-                "payload": ev.payload,
-            }
-        )
+        items.append(_run_event_projection(ev))
     next_off = off + limit
     has_more = next_off < len(rows)
     return success_envelope(
@@ -1564,37 +1567,63 @@ def replay_events(
 @router.get("/application-runs/{run_id}/events/stream")
 def stream_events(
     request: Request,
-    db: DbSession,
     profile: ProfileDep,
-    request_id: RequestId,
     run_id: str,
 ):
-    run = db.get(ApplicationRun, run_id)
-    if not run or run.profile_id != profile.id:
-        raise ApiError("RUN_NOT_FOUND", "Not found", http_status=404)
+    """SSE replay plus polling so live execution events appear while the runtime worker appends rows."""
+    factory = get_session_factory()
+    db = factory()
+    try:
+        run = db.get(ApplicationRun, run_id)
+        if not run or run.profile_id != profile.id:
+            raise ApiError("RUN_NOT_FOUND", "Not found", http_status=404)
+    finally:
+        db.close()
 
     def gen():
         yield "retry: 3000\n\n"
-        q = select(RunEvent).where(RunEvent.run_id == run_id).order_by(RunEvent.occurred_at.asc())
-        rows = db.execute(q).scalars().all()
-        for ev in rows:
-            payload = {
-                "schema_version": ev.schema_version,
-                "event_id": ev.id,
-                "event_name": ev.event_name,
-                "occurred_at": ev.occurred_at.isoformat().replace("+00:00", "Z"),
-                "run_id": ev.run_id,
-                "step_id": ev.step_id,
-                "severity": ev.severity,
-                "producer": ev.producer,
-                "error_code": ev.error_code,
-                "artifact_ids": ev.artifact_ids,
-                "application_id": ev.application_id,
-                "job_id": ev.job_id,
-                "payload": ev.payload,
-            }
-            line = json.dumps(payload, default=str)
-            yield f"id: {ev.id}\nevent: run_event\ndata: {line}\n\n"
+        factory2 = get_session_factory()
+        db2 = factory2()
+        sent: set[str] = set()
+        try:
+            rows = (
+                db2.execute(
+                    select(RunEvent).where(RunEvent.run_id == run_id).order_by(RunEvent.occurred_at.asc())
+                )
+                .scalars()
+                .all()
+            )
+            for ev in rows:
+                sent.add(ev.id)
+                line = json.dumps(_run_event_projection(ev), default=str)
+                yield f"id: {ev.id}\nevent: run_event\ndata: {line}\n\n"
+            idle_polls = 0
+            while True:
+                time.sleep(0.4)
+                run2 = db2.get(ApplicationRun, run_id)
+                rows2 = (
+                    db2.execute(
+                        select(RunEvent).where(RunEvent.run_id == run_id).order_by(RunEvent.occurred_at.asc())
+                    )
+                    .scalars()
+                    .all()
+                )
+                new_any = False
+                for ev in rows2:
+                    if ev.id in sent:
+                        continue
+                    sent.add(ev.id)
+                    new_any = True
+                    line = json.dumps(_run_event_projection(ev), default=str)
+                    yield f"id: {ev.id}\nevent: run_event\ndata: {line}\n\n"
+                if new_any:
+                    idle_polls = 0
+                else:
+                    idle_polls += 1
+                if run2 and run2.status in ("submitted", "failed", "cancelled") and idle_polls >= 25:
+                    break
+        finally:
+            db2.close()
         yield ": heartbeat\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream")

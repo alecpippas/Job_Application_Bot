@@ -1,6 +1,6 @@
-# Backend (Milestone 2 + M2.1 discovery)
+# Backend (Milestone 2 + M2.1 discovery + Milestone 3 runtime)
 
-Python control plane: FastAPI, SQLAlchemy + Alembic (Postgres), Qdrant embeddings, OpenAI embeddings, intent-driven discovery with runtime ATS resolution, local config loading.
+Python control plane: FastAPI, SQLAlchemy + Alembic (Postgres), Qdrant embeddings, OpenAI embeddings, intent-driven discovery with runtime ATS resolution, local config loading, and a **Playwright application-run worker** (`backend/runtime/`, `backend/browser/`).
 
 ## Prerequisites
 
@@ -15,7 +15,15 @@ From the repository root:
 
 ```powershell
 pip install -e .
+playwright install chromium
 ```
+
+## Application run worker (Milestone 3)
+
+Starting the API (`uvicorn` as below) also starts a background thread that claims `application_runs` in `queued`, drives them to completion per `docs/contracts/runtime/APPLICATION_STATE_MACHINE.md`, appends `run_events`, checkpoints, and uses Playwright for observe → plan → act → verify.
+
+- **Reference fixture:** `backend/runtime/fixtures/demo_apply.html` — set a job’s `canonical_url` to a `file://` URI pointing at this file (use `Path(...).as_uri()` on Windows) to exercise a full submit + verification path without a live careers site.
+- **Live SSE:** `GET /api/application-runs/{run_id}/events/stream` replays existing events then polls for new rows while the worker is executing.
 
 ## Configuration
 
@@ -60,8 +68,10 @@ uvicorn backend.api.main:app --reload --host 127.0.0.1 --port 8000
 | `backend/db/` | Models, Alembic, session |
 | `backend/discovery/` | Connectors, normalization, ranking, pipeline |
 | `backend/storage/` | Artifact file layout |
+| `backend/runtime/` | Run coordinator, checkpoints, events, worker loop |
+| `backend/browser/` | Playwright driver, observer, executor, verifier, overrides |
 | `backend/contracts/` | Reserved for shared Pydantic mirrors (optional in M2) |
 
 ## Events storage (M2)
 
-Append-only run events are stored in Postgres (`run_events`) for `GET /api/application-runs/{id}/events` and SSE. MongoDB is not required for M2.
+Append-only run events are stored in Postgres (`run_events`) for `GET /api/application-runs/{id}/events` and SSE. MongoDB is not required for M2. The runtime worker is the live producer for those rows during M3 execution.

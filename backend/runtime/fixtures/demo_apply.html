@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Demo Application Form</title>
+</head>
+<body>
+  <h1>Apply — Demo Fixture</h1>
+  <form id="apply">
+    <p>
+      <label>Full Name <input name="full_name" required autocomplete="name" /></label>
+    </p>
+    <p>
+      <label>Email <input name="email" type="email" required autocomplete="email" /></label>
+    </p>
+    <p>
+      <button type="submit">Submit Application</button>
+    </p>
+  </form>
+  <div id="success" data-demo-success="true" style="display:none;margin-top:2rem;color:green;font-weight:bold;">
+    Application submitted
+  </div>
+  <script>
+    document.getElementById("apply").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var el = document.getElementById("success");
+      el.style.display = "block";
+      el.removeAttribute("hidden");
+    });
+  </script>
+</body>
+</html>

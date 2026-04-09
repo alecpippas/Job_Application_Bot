@@ -13,6 +13,7 @@ from backend.core.bootstrap import ensure_bootstrap_data
 from backend.core.exceptions import ApiError
 from backend.core.settings import get_settings
 from backend.db.session import get_session_factory
+from backend.runtime.worker import start_worker_thread
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,10 @@ async def lifespan(app: FastAPI):
         logger.exception("bootstrap failed")
     finally:
         db.close()
+    _worker_thread, stop_worker = start_worker_thread()
+    app.state.runtime_worker_stop = stop_worker
     yield
+    stop_worker.set()
 
 
 def create_app() -> FastAPI:

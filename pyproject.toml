@@ -22,6 +22,7 @@ dependencies = [
   "python-multipart>=0.0.18",
   "beautifulsoup4>=4.12",
   "tomli>=2.0; python_version < '3.11'",
+  "playwright>=1.49",
 ]
 
 [project.optional-dependencies]
