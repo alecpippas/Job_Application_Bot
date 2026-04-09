@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """
-Milestone 2 smoke checks against a running API + Postgres.
+Smoke checks against a running API + Postgres (Milestone 2 baseline + M2.1 intent discovery).
 
-Prerequisites (from backend/data handoff):
+Normative product model: docs/architecture/DISCOVERY_INTENT_AND_RESOLUTION.md
+Milestone: docs/milestones/MILESTONE_2_1.md
+
+Prerequisites:
   - docker compose -f infra/docker-compose.yml up -d
   - pip install -e .
   - alembic -c backend/db/alembic.ini upgrade head
@@ -10,13 +13,19 @@ Prerequisites (from backend/data handoff):
 
 Checks:
   1) GET /health
-  2) Postgres reachable (same URL semantics as JOB_BOT_DATABASE_URL)
+  2) Postgres reachable (JOB_BOT_DATABASE_URL)
   3) POST /api/discovery-runs + poll GET /api/discovery-runs/{id} until terminal
 
+Discovery modes (--discovery-kind):
+  - legacy (default): body uses env-scoped connectors (sources/max_jobs); see .env.example.
+  - intent: intent-first POST per API_CONTRACTS + M2.1 (still performs real HTTP resolution
+    unless you only validate 202 + polling shape with a run that fails fast).
+
 Exit codes:
-  0 — all checks passed (discovery completed successfully, or allowed skip)
-  1 — health or DB failure, or discovery failure in strict mode
-  2 — discovery finished with failed + DISCOVERY_SOURCE_UNAVAILABLE (--allow-missing-discovery-sources)
+  0 — all checks passed
+  1 — health/DB failure, or discovery failure in strict mode
+  2 — discovery failed with DISCOVERY_SOURCE_UNAVAILABLE only, and
+      --allow-missing-discovery-sources was set
 """
 from __future__ import annotations
 
@@ -63,6 +72,25 @@ def check_qdrant_soft(qdrant_url: str) -> bool:
         return False
 
 
+def _legacy_discovery_body() -> dict:
+    return {"dry_run": False, "max_jobs": 50}
+
+
+def _intent_discovery_body(*, dry_run: bool) -> dict:
+    """Minimal valid intent (static_seeds_only + explicit domain). May still hit the network."""
+    return {
+        "dry_run": dry_run,
+        "intent": {
+            "mode": "full",
+            "resolution_strategy": "static_seeds_only",
+            "target_companies": [{"name": "Smoke Test Co", "domain": "example.com"}],
+            "keywords": [],
+            "max_companies": 1,
+            "max_jobs_per_board": 10,
+        },
+    }
+
+
 def run_discovery_flow(
     client: httpx.Client,
     base: str,
@@ -70,8 +98,13 @@ def run_discovery_flow(
     timeout_s: float,
     poll_interval_s: float,
     allow_missing_sources: bool,
+    discovery_kind: str,
+    intent_dry_run: bool,
 ) -> str:
-    body = {"dry_run": False, "max_jobs": 50}
+    if discovery_kind == "intent":
+        body = _intent_discovery_body(dry_run=intent_dry_run)
+    else:
+        body = _legacy_discovery_body()
     for attempt in range(2):
         r = client.post(f"{base}/api/discovery-runs", json=body, timeout=60.0)
         if r.status_code == 429:
@@ -111,14 +144,16 @@ def run_discovery_flow(
                 if allow_missing_sources:
                     print(
                         "Discovery failed: DISCOVERY_SOURCE_UNAVAILABLE "
-                        "(no connectors configured). Allowed by --allow-missing-discovery-sources.",
+                        "(legacy: no env connectors / intent: no resolvable boards). "
+                        "Allowed by --allow-missing-discovery-sources.",
                         file=sys.stderr,
                     )
                     return "skipped_no_sources"
                 print(
-                    "Discovery failed: configure at least one of "
-                    "JOB_BOT_DISCOVERY_GREENHOUSE_BOARD_TOKEN, JOB_BOT_DISCOVERY_ASHBY_ORG_SLUG, "
-                    "JOB_BOT_DISCOVERY_GENERIC_CAREERS_URL, or Lever + flags.",
+                    "Discovery failed: DISCOVERY_SOURCE_UNAVAILABLE.\n"
+                    "  Legacy path: set connector env vars in .env.example (deprecated primary model).\n"
+                    "  Intent path: supply target_companies/keywords and optional JOB_BOT_SERPAPI_API_KEY; "
+                    "see docs/architecture/DISCOVERY_INTENT_AND_RESOLUTION.md.",
                     file=sys.stderr,
                 )
                 sys.exit(1)
@@ -144,9 +179,20 @@ def main() -> int:
     )
     p.add_argument("--qdrant-url", default=DEFAULT_QDRANT, help="Qdrant HTTP URL")
     p.add_argument(
+        "--discovery-kind",
+        choices=("legacy", "intent"),
+        default="legacy",
+        help="POST body shape: legacy env connectors vs M2.1 intent-first (default legacy)",
+    )
+    p.add_argument(
+        "--intent-dry-run",
+        action="store_true",
+        help="With --discovery-kind intent, set dry_run true (still resolves targets/boards before short-circuit)",
+    )
+    p.add_argument(
         "--allow-missing-discovery-sources",
         action="store_true",
-        help="Exit 0 if discovery fails with DISCOVERY_SOURCE_UNAVAILABLE only",
+        help="If discovery fails only with DISCOVERY_SOURCE_UNAVAILABLE, exit 2 instead of 1",
     )
     p.add_argument(
         "--discovery-timeout",
@@ -189,6 +235,8 @@ def main() -> int:
                 timeout_s=args.discovery_timeout,
                 poll_interval_s=1.0,
                 allow_missing_sources=args.allow_missing_discovery_sources,
+                discovery_kind=args.discovery_kind,
+                intent_dry_run=args.intent_dry_run,
             )
             if outcome == "skipped_no_sources":
                 return 2

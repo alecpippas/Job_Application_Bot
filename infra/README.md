@@ -40,9 +40,11 @@ Options:
 
 - `--skip-discovery` — only `GET /health` and a Postgres `SELECT 1` (plus optional Qdrant warning).
 - `--check-qdrant` — warn if `JOB_BOT_QDRANT_URL` (default `http://localhost:6333`) does not respond.
-- `--allow-missing-discovery-sources` — if discovery fails with `DISCOVERY_SOURCE_UNAVAILABLE`, exit **2** instead of **1** (useful when no `JOB_BOT_DISCOVERY_*` env vars are set).
+- `--discovery-kind legacy|intent` — **legacy** (default): env-scoped connectors; **intent**: M2.1 intent-first body (see `docs/milestones/MILESTONE_2_1.md`, `docs/architecture/DISCOVERY_INTENT_AND_RESOLUTION.md`).
+- `--intent-dry-run` — with `--discovery-kind intent`, POST with `dry_run: true` (resolution still runs until the pipeline’s dry-run exit).
+- `--allow-missing-discovery-sources` — if discovery fails **only** with `DISCOVERY_SOURCE_UNAVAILABLE`, exit **2** instead of **1**.
 - `--discovery-timeout SECONDS` — default `180` for polling `GET /api/discovery-runs/{id}`.
 
 Wrappers: `infra/smoke.ps1` (PowerShell) and `infra/smoke.sh` (bash).
 
-Configure at least one discovery source for a full green run (see `backend/README.md` and `docs/milestones/MILESTONE_2.md`).
+**Full green legacy run:** configure connector env vars (see `.env.example`, `backend/README.md`). **Intent runs:** prefer `JOB_BOT_SERPAPI_API_KEY` and/or explicit `target_companies` with resolvable careers/ATS signals; see `docs/handoffs/M2_1_INFRA_QA_HANDOFF.md` section 4b.

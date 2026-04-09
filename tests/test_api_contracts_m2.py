@@ -1,8 +1,11 @@
 """
-Contract-style API tests for Milestone 2: envelope shape, pagination keys,
-documented error codes, and key HTTP status codes.
+Contract-style API tests for Milestone 2 and M2.1 discovery extensions: envelope shape,
+pagination keys, documented error codes, key HTTP status codes, and discovery intent validation.
 
 Health (`GET /health`) is intentionally outside the `/api` JSON envelope per implementation.
+
+Discovery: legacy env-based POST (no `intent`) is covered by the dry-run monkeypatch test;
+invalid `intent` maps to `DISCOVERY_INTENT_INVALID` per ERROR_CODES / API_CONTRACTS.
 """
 
 from __future__ import annotations
@@ -135,6 +138,15 @@ def test_post_discovery_202_envelope(client, no_discovery_cooldown, monkeypatch:
     d = assert_success_envelope(gr.json())
     assert d.get("status") == "completed"
     assert d.get("phase") == "completed"
-    assert "intent_summary" in d
-    assert "companies_targeted" in d
-    assert "boards_resolved" in d
+    # M2.1 GET discovery run shape (nullable fields allowed)
+    for key in (
+        "sub_phase",
+        "resolution_strategy",
+        "intent_summary",
+        "companies_targeted",
+        "companies_resolved",
+        "boards_resolved",
+        "companies_failed",
+        "robots_denied_count",
+    ):
+        assert key in d
