@@ -39,7 +39,8 @@ From the **repository root**:
 
 Workflow: [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 
-- Sets `JOB_BOT_DATABASE_URL` for the job container to reach the Postgres service.
+- **Frontend (Milestone 4):** a separate job builds the operator UI under `frontend/` (`npm ci`, `npm run build`; uses `frontend/package-lock.json`).
+- **Python tests:** sets `JOB_BOT_DATABASE_URL` for the job container to reach the Postgres service.
 - Runs `pip install -e ".[dev]"`, `playwright install --with-deps chromium`, Alembic `upgrade head`, then full `pytest tests/` plus `infra/smoke_m3_playwright.py`.
 
 ## Pytest and the runtime worker

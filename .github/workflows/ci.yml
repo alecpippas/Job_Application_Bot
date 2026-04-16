@@ -1,4 +1,4 @@
-# Infra/QA: same install path as documented in infra/PLAYWRIGHT_CI.md (pip + playwright install).
+# Infra/QA: Python path per infra/PLAYWRIGHT_CI.md; frontend build job for Milestone 4 operator UI.
 name: CI
 
 on:
@@ -8,6 +8,23 @@ on:
     branches: [main, master]
 
 jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install and build operator UI
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
   test:
     runs-on: ubuntu-latest
     services:

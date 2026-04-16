@@ -56,3 +56,25 @@ Wrappers: `infra/smoke.ps1` (PowerShell) and `infra/smoke.sh` (bash).
 - **GitHub Actions:** `.github/workflows/ci.yml` runs migrations, `pytest tests/`, and the CLI smoke script.
 
 Contract-style run-control tests live under `tests/test_api_contracts_m3.py`; the default pytest session **disables** the background runtime worker (see `tests/conftest.py`) so M3 API tests do not race Playwright.
+
+## Milestone 4: operator UI build and quick checks
+
+### Before you push (local)
+
+From the repository root, with Postgres up, migrations applied, and the API listening on `http://127.0.0.1:8000` (see [Milestone 4](../docs/milestones/MILESTONE_4.md) and [frontend/README.md](../frontend/README.md)):
+
+```bash
+cd frontend && npm ci && npm run build
+```
+
+That matches what CI enforces for the UI: a production build must succeed (`tsc -b` and `vite build`). Use `npm run dev` while iterating; run the build before opening a PR so TypeScript and bundling errors do not slip through. When you change `package.json`, run `npm install` locally to refresh `package-lock.json`, then commit the lockfile.
+
+### Optional API smoke (requires running backend)
+
+After the API is up, a small HTTP check (health + `/api/profile` envelope or `PROFILE_NOT_FOUND`):
+
+```bash
+python infra/smoke_m4_api.py
+```
+
+This is intended for local or manual smoke, not as a substitute for M5 browser e2e. CI does **not** start the API for this script; the main pipeline already exercises HTTP contracts via `pytest tests/`.
