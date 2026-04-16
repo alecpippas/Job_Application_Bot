@@ -23,7 +23,13 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from backend.api.deps import DbSession, ProfileDep, RequestId, SettingsDep
-from backend.api.envelope import decode_cursor, encode_cursor, error_envelope, success_envelope
+from backend.api.envelope import (
+    artifact_download_url,
+    decode_cursor,
+    encode_cursor,
+    success_envelope,
+    validation_details_from_errors,
+)
 from backend.contracts.projections import application_run_to_resource, run_event_to_projection
 from backend.contracts.run_control import StartRunRequest
 from backend.core.config_loader import load_portal_accounts_config
@@ -79,13 +85,21 @@ def _profile_dict(p: Profile) -> dict[str, Any]:
     }
 
 
+def _normalize_remote_preference(p: str | None) -> str:
+    """Map stored values to API enum (any | remote | onsite); API_CONTRACTS.md."""
+    if not p:
+        return "any"
+    legacy = {"remote_only": "remote", "onsite_only": "onsite"}
+    return legacy.get(p, p)
+
+
 def _prefs_dict(pref: JobPreferences) -> dict[str, Any]:
     return {
         "id": pref.id,
         "profile_id": pref.profile_id,
         "preferred_titles": pref.preferred_titles_json or [],
         "preferred_locations": pref.preferred_locations_json or [],
-        "remote_preference": pref.remote_preference,
+        "remote_preference": _normalize_remote_preference(pref.remote_preference),
         "employment_types": pref.employment_types_json or [],
         "salary_min": pref.salary_min,
         "salary_currency": pref.salary_currency,
@@ -170,7 +184,7 @@ def patch_job_prefs(
         pref.preferred_locations_json = d["preferred_locations"]
     if "remote_preference" in d:
         rp = d["remote_preference"]
-        if rp not in ("any", "remote_only", "onsite_only"):
+        if rp not in ("any", "remote", "onsite"):
             raise ApiError("VALIDATION_INVALID_ENUM", "Invalid remote_preference", http_status=422)
         pref.remote_preference = rp
     if "employment_types" in d:
@@ -804,7 +818,7 @@ async def post_discovery(
                 "DISCOVERY_INTENT_INVALID",
                 "Invalid discovery intent.",
                 http_status=422,
-                details={"errors": e.errors()},
+                details=validation_details_from_errors(e.errors()),
             ) from e
     dr = DiscoveryRun(
         id=new_id("disc_run"),
@@ -1483,7 +1497,7 @@ def replay_events(
     if not run or run.profile_id != profile.id:
         raise ApiError("RUN_NOT_FOUND", "Not found", http_status=404)
     q = select(RunEvent).where(RunEvent.run_id == run_id)
-    if since:
+    if not cursor and since:
         q = q.where(RunEvent.occurred_at > since)
     if severity:
         q = q.where(RunEvent.severity == severity)
@@ -1564,7 +1578,15 @@ def stream_events(
             db2.close()
         yield ": heartbeat\n\n"
 
-    return StreamingResponse(gen(), media_type="text/event-stream")
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.get("/artifacts/{artifact_id}")
@@ -1578,7 +1600,11 @@ def get_artifact_meta(
     art = db.get(Artifact, artifact_id)
     if not art:
         raise ApiError("ARTIFACT_NOT_FOUND", "Not found", http_status=404)
-    url = f"{settings.public_base_url.rstrip('/')}/api/artifacts/{artifact_id}/download"
+    url = artifact_download_url(
+        request=request,
+        artifact_id=artifact_id,
+        public_base_url=settings.public_base_url,
+    )
     return success_envelope(
         {
             "artifact_id": art.id,

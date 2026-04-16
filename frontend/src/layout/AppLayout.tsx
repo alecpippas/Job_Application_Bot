@@ -1,3 +1,9 @@
+/* 
+
+This file defines the layout of the app, including the sidebar and main content area.
+It is used to navigate between the different pages of the app.
+*/
+
 import { NavLink, Outlet } from "react-router-dom";
 
 const links = [

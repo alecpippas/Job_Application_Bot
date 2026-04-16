@@ -25,12 +25,13 @@ def _location_score(job_loc: str, preferred: list[str]) -> float:
 
 
 def _remote_score(is_remote: bool, pref: str) -> float:
+    """API + DB may use `remote`/`onsite` (contract) or legacy `remote_only`/`onsite_only`."""
     pref = (pref or "any").lower()
     if pref == "any":
         return 0.7
-    if pref == "remote_only":
+    if pref in ("remote", "remote_only"):
         return 1.0 if is_remote else 0.0
-    if pref == "onsite_only":
+    if pref in ("onsite", "onsite_only"):
         return 0.0 if is_remote else 1.0
     return 0.5
 

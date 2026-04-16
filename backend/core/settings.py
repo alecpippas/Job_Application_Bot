@@ -21,7 +21,15 @@ class Settings(BaseSettings):
     debug: bool = False
     public_base_url: str = Field(
         default="http://127.0.0.1:8000",
-        description="Base URL for download_url fields (no trailing slash).",
+        description="Fallback base URL for artifact download_url when no HTTP Request is available.",
+    )
+    cors_allowed_origins: str = Field(
+        default=(
+            "http://127.0.0.1:5173,http://localhost:5173,"
+            "http://127.0.0.1:3000,http://localhost:3000,"
+            "http://127.0.0.1:8000,http://localhost:8000"
+        ),
+        description="Comma-separated browser origins allowed for CORS (local Vite/proxy + direct API).",
     )
 
     # Postgres
