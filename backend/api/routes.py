@@ -33,6 +33,7 @@ from backend.api.envelope import (
 from backend.contracts.projections import application_run_to_resource, run_event_to_projection
 from backend.contracts.run_control import StartRunRequest
 from backend.core.config_loader import load_portal_accounts_config
+from backend.core.correlation import correlation_scope
 from backend.core.exceptions import ApiError
 from backend.core.ids import new_id
 from backend.discovery.intent_schema import parse_intent_dict, redact_intent_for_snapshot
@@ -773,27 +774,29 @@ async def _discovery_bg(
     sources: list[str] | None,
     max_jobs: int | None,
     dry_run: bool,
+    request_id: str | None,
 ) -> None:
-    factory = get_session_factory()
-    db = factory()
-    try:
-        dr = db.get(DiscoveryRun, run_id)
-        intent_snapshot = dr.intent_snapshot_json if dr else None
-        await execute_discovery_pipeline(
-            db,
-            run_id=run_id,
-            profile_id=profile_id,
-            dry_run=dry_run,
-            intent_snapshot_json=intent_snapshot,
-            sources=sources,
-            max_jobs=max_jobs,
-        )
-        db.commit()
-    except Exception:
-        db.rollback()
-        logger.exception("discovery pipeline failed")
-    finally:
-        db.close()
+    with correlation_scope(request_id=request_id, discovery_run_id=run_id):
+        factory = get_session_factory()
+        db = factory()
+        try:
+            dr = db.get(DiscoveryRun, run_id)
+            intent_snapshot = dr.intent_snapshot_json if dr else None
+            await execute_discovery_pipeline(
+                db,
+                run_id=run_id,
+                profile_id=profile_id,
+                dry_run=dry_run,
+                intent_snapshot_json=intent_snapshot,
+                sources=sources,
+                max_jobs=max_jobs,
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.exception("discovery pipeline failed")
+        finally:
+            db.close()
 
 
 @router.post("/discovery-runs", status_code=202)
@@ -805,7 +808,7 @@ async def post_discovery(
     background_tasks: BackgroundTasks,
     body: DiscoveryPostBody = Body(),
 ):
-    check_discovery_cooldown()
+    check_discovery_cooldown(db)
     intent_snapshot: dict[str, Any] | None = None
     resolution_strategy: str | None = None
     if body.intent is not None:
@@ -852,6 +855,7 @@ async def post_discovery(
         body.sources,
         body.max_jobs,
         body.dry_run,
+        getattr(request.state, "request_id", None),
     )
     return success_envelope({"discovery_run_id": dr.id, "status": "queued"}, request_id)
 
@@ -1532,51 +1536,54 @@ def stream_events(
     finally:
         db.close()
 
+    req_id = getattr(request.state, "request_id", None)
+
     def gen():
-        yield "retry: 3000\n\n"
-        factory2 = get_session_factory()
-        db2 = factory2()
-        sent: set[str] = set()
-        try:
-            rows = (
-                db2.execute(
-                    select(RunEvent).where(RunEvent.run_id == run_id).order_by(RunEvent.occurred_at.asc())
-                )
-                .scalars()
-                .all()
-            )
-            for ev in rows:
-                sent.add(ev.id)
-                line = json.dumps(run_event_to_projection(ev), default=str)
-                yield f"id: {ev.id}\nevent: run_event\ndata: {line}\n\n"
-            idle_polls = 0
-            while True:
-                time.sleep(0.4)
-                run2 = db2.get(ApplicationRun, run_id)
-                rows2 = (
+        with correlation_scope(request_id=req_id, run_id=run_id):
+            yield "retry: 3000\n\n"
+            factory2 = get_session_factory()
+            db2 = factory2()
+            sent: set[str] = set()
+            try:
+                rows = (
                     db2.execute(
                         select(RunEvent).where(RunEvent.run_id == run_id).order_by(RunEvent.occurred_at.asc())
                     )
                     .scalars()
                     .all()
                 )
-                new_any = False
-                for ev in rows2:
-                    if ev.id in sent:
-                        continue
+                for ev in rows:
                     sent.add(ev.id)
-                    new_any = True
                     line = json.dumps(run_event_to_projection(ev), default=str)
                     yield f"id: {ev.id}\nevent: run_event\ndata: {line}\n\n"
-                if new_any:
-                    idle_polls = 0
-                else:
-                    idle_polls += 1
-                if run2 and run2.status in ("submitted", "failed", "cancelled") and idle_polls >= 25:
-                    break
-        finally:
-            db2.close()
-        yield ": heartbeat\n\n"
+                idle_polls = 0
+                while True:
+                    time.sleep(0.4)
+                    run2 = db2.get(ApplicationRun, run_id)
+                    rows2 = (
+                        db2.execute(
+                            select(RunEvent).where(RunEvent.run_id == run_id).order_by(RunEvent.occurred_at.asc())
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    new_any = False
+                    for ev in rows2:
+                        if ev.id in sent:
+                            continue
+                        sent.add(ev.id)
+                        new_any = True
+                        line = json.dumps(run_event_to_projection(ev), default=str)
+                        yield f"id: {ev.id}\nevent: run_event\ndata: {line}\n\n"
+                    if new_any:
+                        idle_polls = 0
+                    else:
+                        idle_polls += 1
+                    if run2 and run2.status in ("submitted", "failed", "cancelled") and idle_polls >= 25:
+                        break
+            finally:
+                db2.close()
+            yield ": heartbeat\n\n"
 
     return StreamingResponse(
         gen(),

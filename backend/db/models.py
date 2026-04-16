@@ -358,6 +358,15 @@ class DomainPolicy(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class DomainPacingState(Base):
+    """Last outbound fetch timestamp per hostname (M5 pacing; complements domain_policies)."""
+
+    __tablename__ = "domain_pacing_state"
+
+    domain: Mapped[str] = mapped_column(String(512), primary_key=True)
+    last_request_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class RunEvent(Base):
     """Append-only run events for replay (M2: Postgres; Mongo deferred)."""
 

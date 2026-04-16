@@ -4,7 +4,7 @@ import json
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from backend.core.embeddings import embed_texts
@@ -17,6 +17,7 @@ from backend.discovery.connectors.greenhouse import fetch_greenhouse_jobs
 from backend.discovery.connectors.lever import fetch_lever_style_jobs
 from backend.discovery.intent_schema import DiscoveryIntent, TargetCompany, parse_intent_dict
 from backend.discovery.normalize import NormalizedJob
+from backend.discovery.pacing import DomainPacingBlocked, acquire_domain_fetch_slot, domain_for_board
 from backend.discovery.ranking import hybrid_scores
 from backend.discovery.resolver import expand_targets_for_intent, resolve_target_to_boards
 from backend.db.models import (
@@ -31,19 +32,23 @@ from backend.db.models import (
 
 logger = logging.getLogger(__name__)
 
-_last_discovery_finished_at: datetime | None = None
-
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def check_discovery_cooldown() -> None:
-    global _last_discovery_finished_at
+def check_discovery_cooldown(db: Session) -> None:
+    """Between-run cooldown from persisted discovery_runs (survives process restarts)."""
     s = get_settings()
-    if _last_discovery_finished_at is None:
+    last_fin = db.execute(
+        select(func.max(DiscoveryRun.finished_at)).where(
+            DiscoveryRun.finished_at.isnot(None),
+            DiscoveryRun.status.in_(("completed", "failed", "cancelled")),
+        )
+    ).scalar_one_or_none()
+    if last_fin is None:
         return
-    delta = (_utcnow() - _last_discovery_finished_at).total_seconds()
+    delta = (_utcnow() - last_fin).total_seconds()
     if delta < s.discovery_cooldown_seconds:
         from backend.core.exceptions import ApiError
 
@@ -52,11 +57,6 @@ def check_discovery_cooldown() -> None:
             "Discovery cooldown active; try again later.",
             http_status=429,
         )
-
-
-def record_discovery_complete() -> None:
-    global _last_discovery_finished_at
-    _last_discovery_finished_at = _utcnow()
 
 
 def _get_or_create_source(db: Session, nj: NormalizedJob) -> JobSource:
@@ -136,6 +136,7 @@ def _matches_intent_remote(nj: NormalizedJob, intent: DiscoveryIntent) -> bool:
 
 
 async def collect_normalized_jobs_for_boards(
+    db: Session | None,
     boards: list[tuple[str, dict]],
     *,
     max_jobs_per_board: int,
@@ -154,6 +155,9 @@ async def collect_normalized_jobs_for_boards(
             break
         boards_touched += 1
         chunk: list[NormalizedJob] = []
+        dom = domain_for_board(vendor, params)
+        if db is not None and dom:
+            acquire_domain_fetch_slot(db, dom)
         try:
             v = vendor.lower()
             if v == "greenhouse":
@@ -176,6 +180,7 @@ async def collect_normalized_jobs_for_boards(
 
 
 async def collect_normalized_jobs(
+    db: Session | None,
     *,
     sources: list[str] | None,
     max_jobs: int | None,
@@ -191,6 +196,8 @@ async def collect_normalized_jobs(
 
     if allow("greenhouse") and settings.discovery_greenhouse_board_token:
         source_count += 1
+        if db is not None:
+            acquire_domain_fetch_slot(db, "boards-api.greenhouse.io")
         try:
             raw.extend(await fetch_greenhouse_jobs(settings.discovery_greenhouse_board_token))
         except Exception:
@@ -198,6 +205,8 @@ async def collect_normalized_jobs(
             raise
     if allow("ashby") and settings.discovery_ashby_org_slug:
         source_count += 1
+        if db is not None:
+            acquire_domain_fetch_slot(db, "jobs.ashbyhq.com")
         try:
             raw.extend(await fetch_ashby_jobs(settings.discovery_ashby_org_slug))
         except Exception:
@@ -205,12 +214,18 @@ async def collect_normalized_jobs(
             raise
     if allow("lever") and settings.discovery_enable_lever and settings.discovery_lever_company_page_url:
         source_count += 1
+        dom = domain_for_board("lever", {"careers_url": settings.discovery_lever_company_page_url})
+        if db is not None and dom:
+            acquire_domain_fetch_slot(db, dom)
         try:
             raw.extend(await fetch_lever_style_jobs(settings.discovery_lever_company_page_url))
         except Exception:
             logger.exception("lever fetch failed")
     if allow("generic") and settings.discovery_enable_generic_scraper and settings.discovery_generic_careers_url:
         source_count += 1
+        dom = domain_for_board("generic", {"careers_url": settings.discovery_generic_careers_url})
+        if db is not None and dom:
+            acquire_domain_fetch_slot(db, dom)
         try:
             raw.extend(await fetch_generic_careers_jobs(settings.discovery_generic_careers_url))
         except Exception:
@@ -435,10 +450,25 @@ async def _run_intent_discovery(
 
     try:
         jobs_norm, _ = await collect_normalized_jobs_for_boards(
+            db,
             fetch_boards,
             max_jobs_per_board=intent.max_jobs_per_board,
             max_jobs_total=intent.max_jobs_total,
         )
+    except DomainPacingBlocked:
+        dr = db.get(DiscoveryRun, run_id)
+        if dr:
+            dr.status = "failed"
+            dr.phase = "failed"
+            dr.error_code = "RATE_LIMIT_DOMAIN_THROTTLED"
+            dr.finished_at = _utcnow()
+            dr.updated_at = _utcnow()
+            db.commit()
+        logger.warning(
+            "discovery fetch throttled by domain pacing run_id=%s",
+            run_id,
+        )
+        return
     except Exception:
         dr = db.get(DiscoveryRun, run_id)
         if dr:
@@ -468,7 +498,6 @@ async def _run_intent_discovery(
             dr.finished_at = _utcnow()
             dr.updated_at = _utcnow()
             db.commit()
-        record_discovery_complete()
         return
 
     created = 0
@@ -549,7 +578,6 @@ async def _run_intent_discovery(
         dr.finished_at = _utcnow()
         dr.updated_at = _utcnow()
         db.commit()
-    record_discovery_complete()
 
 
 async def execute_discovery_pipeline(
@@ -588,7 +616,18 @@ async def execute_discovery_pipeline(
     db.commit()
 
     try:
-        jobs_norm, source_count = await collect_normalized_jobs(sources=sources, max_jobs=max_jobs)
+        jobs_norm, source_count = await collect_normalized_jobs(db, sources=sources, max_jobs=max_jobs)
+    except DomainPacingBlocked:
+        dr = db.get(DiscoveryRun, run_id)
+        if dr:
+            dr.status = "failed"
+            dr.phase = "failed"
+            dr.error_code = "RATE_LIMIT_DOMAIN_THROTTLED"
+            dr.finished_at = _utcnow()
+            dr.updated_at = _utcnow()
+            db.commit()
+        logger.warning("legacy discovery fetch throttled by domain pacing run_id=%s", run_id)
+        return
     except Exception:
         dr = db.get(DiscoveryRun, run_id)
         if dr:
@@ -617,7 +656,6 @@ async def execute_discovery_pipeline(
             dr.finished_at = _utcnow()
             dr.updated_at = _utcnow()
             db.commit()
-        record_discovery_complete()
         return
 
     created = 0
@@ -698,4 +736,3 @@ async def execute_discovery_pipeline(
         dr.finished_at = _utcnow()
         dr.updated_at = _utcnow()
         db.commit()
-    record_discovery_complete()

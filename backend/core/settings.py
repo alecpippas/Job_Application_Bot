@@ -67,6 +67,19 @@ class Settings(BaseSettings):
 
     # Throttling
     discovery_cooldown_seconds: int = 30
+    domain_pacing_enabled: bool = Field(
+        default=True,
+        description="Enforce per-domain min_delay from domain_policies + domain_pacing_state (M5).",
+    )
+    default_domain_min_delay_ms: int = Field(
+        default=0,
+        ge=0,
+        description="When no domain_policies row exists, use this min delay between outbound fetches to the same host.",
+    )
+
+    # Logging (M5; LOCAL_CONFIG_FORMATS.md — no secrets in log output)
+    log_format: str = Field(default="text", description='Log line format: "text" or "json".')
+    log_level: str = Field(default="INFO", description="Backend package log level.")
 
     # Artifacts
     artifact_dir: Path = Field(default_factory=lambda: Path("data/artifacts"))

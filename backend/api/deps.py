@@ -13,6 +13,10 @@ from backend.db.session import get_db
 
 
 def get_request_id(request: Request) -> str:
+    """Match middleware-assigned request.state.request_id when present."""
+    state_rid = getattr(request.state, "request_id", None)
+    if isinstance(state_rid, str) and state_rid:
+        return state_rid
     rid = request.headers.get("x-request-id")
     if rid:
         return rid if rid.startswith("req_") else f"req_{rid}"
