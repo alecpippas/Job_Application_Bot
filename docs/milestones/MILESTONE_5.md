@@ -2,156 +2,221 @@
 
 ## Purpose
 
-Raise the system from “works locally with a dashboard” to **debuggable, repeatable, and resilient** operation: **structured logging and traces**, reliable **artifact and event trails**, **integration and recovery tests** across discovery, runtime, and resume flows, **rate limiting / pacing / cooldowns** to reduce brittle portal failures, **backup/restore** for local Postgres and artifacts, and **governance docs** for Cursor rules and agent skills/hooks—without expanding into outreach or adaptive learning (Milestone 6 in the [master plan](../../.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md) only).
+Raise the system from “works locally with a dashboard” to **debuggable, repeatable, and resilient** operation aligned with the [master plan](../../.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md) Milestone 5 scope:
+
+- **Observability and evidence** — structured logging with correlation IDs, operator-usable event and artifact trails, and clear retention/sampling defaults (local-first; not a hosted APM product).
+- **Recovery and QA** — integration and recovery tests across discovery, runtime, pause/resume, and failure classes; optional opt-in CI paths where a real worker or fixtures are required (`tests/conftest.py` patterns).
+- **Anti-fragility** — rate limiting, pacing, cooldowns, and backoff/retry boundaries consistent with [ERROR_CODES.md](../contracts/errors/ERROR_CODES.md) (`RATE_LIMIT_*`, related run/discovery codes).
+- **Data safety** — backup and restore for local **Postgres** and documented artifact paths (current implementation stores run events in Postgres, not MongoDB; see [infra/README.md](../../infra/README.md)).
+- **Governance** — non-placeholder [`.cursor/rules`](../../.cursor/rules) content with index updates, and an actionable [skills/hooks plan](../agent-runtime/SKILLS_AND_HOOKS.md).
+
+Out of scope for M5: Milestone 6 (outreach, adaptive learning, broader portal coverage), multi-tenant deployment, and SaaS observability stacks.
 
 ## Status
 
-- Current status: `Not started` (seeded for planner/reviewer kickoff)
-- Milestone owner: **planner/reviewer agent** (milestone doc, contract reconciliation when scope touches `docs/contracts/`)
-- Execution leads: **infra/QA agent** (primary); **planner/reviewer agent** (rules/skills index, cross-cutting acceptance)
+- Current status: **`Not started`**
+- Milestone owner: **planner/reviewer agent** (this document, contract reconciliation when scope touches `docs/contracts/`, acceptance)
+- Execution lead: **infra/QA agent** (`infra/`, `tests/`, CI workflows, backup/restore scripts, test matrix)
 
-**Prerequisite:** [Milestone 4](MILESTONE_4.md) is **`Accepted (M4 closeout)`**. Carry forward [Milestone 3](MILESTONE_3.md) deviation notes **D1–D6** and M4 follow-ups (e.g. optional `resolution_type` enum, SSE reconnect hardening) as inputs to this milestone.
+**Prerequisite:** [Milestone 4](MILESTONE_4.md) is **`Accepted (M4 closeout)`**.
 
 ## Primary Owners
 
-- **infra/QA agent** — `infra/`, `tests/`; CI workflows; smoke and integration scripts; backup/restore tooling; load/pacing tests where owned
-- **planner/reviewer agent** — `docs/milestones/`, `docs/contracts/` when M5 work requires normative updates; `.cursor/plans/`; coordination of cross-agent sequencing
+| Owner | Scope |
+| --- | --- |
+| **infra/QA agent** | `infra/`, `tests/`, `.github/workflows/` (see [Current repo baseline](#current-repo-baseline)); smoke scripts; backup/restore tooling; CI jobs and env-gated integration tests; QA-oriented docs under `docs/` **only when** agreed with planner |
+| **planner/reviewer agent** | `docs/milestones/`, coordinated updates to `docs/contracts/`, `.cursor/plans/`; `.cursor/rules/README.md` and [SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md); ownership clarifications (e.g. [FILE_OWNERSHIP.md](../ownership/FILE_OWNERSHIP.md) gaps for rules/skills paths) |
 
 ## Supporting Reviewers / Roles
 
-- **backend/data agent** — API or core changes for observability endpoints, rate limits, or persistence that stay within [FILE_OWNERSHIP.md](../ownership/FILE_OWNERSHIP.md)
-- **browser automation builder agent** — runtime/browser instrumentation, trace retention hooks, recovery paths in `backend/runtime/`, `backend/browser/`
-- **frontend agent** — operator-facing diagnostics or settings surfaces only if explicitly in scope (keep M5 thin; prefer API + logs first)
+| Role | Scope |
+| --- | --- |
+| **backend/data agent** | `backend/api/`, `backend/core/`, `backend/db/`, `backend/discovery/` — health/metrics endpoints if added, rate limits, settings for pacing, persistence for policy state |
+| **browser automation builder agent** | `backend/runtime/`, `backend/browser/` — instrumentation, trace retention hooks, recovery paths, worker behavior for resume/restart tests |
+| **frontend agent** | `frontend/` — only if M5 explicitly adds operator diagnostics (e.g. reconnect UX); default M5 is **API + logs + contracts first** |
 
 ## Depends On
 
 - [Milestone 0](MILESTONE_0.md) through [Milestone 4](MILESTONE_4.md) accepted baselines
 - [docs/ownership/FILE_OWNERSHIP.md](../ownership/FILE_OWNERSHIP.md)
 - [.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md](../../.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md) (Milestone 5 scope)
-- Authoritative contracts below (read-only until this milestone defines changes)
+- Authoritative contracts listed below
 
-## Authoritative Documents
+## Authoritative Documents *(for this milestone)*
+
+These are the normative sources for planning, implementation, and acceptance review. Implementation agents should treat **`docs/contracts/*.md`** and **`FILE_OWNERSHIP.md`** as binding for interfaces and edit boundaries.
 
 | Document | Role in M5 |
 | --- | --- |
-| [docs/contracts/README.md](../contracts/README.md) | Contract index; change control |
-| [EVENT_SCHEMAS.md](../contracts/events/EVENT_SCHEMAS.md) | Event families, projections, log correlation |
-| [ERROR_CODES.md](../contracts/errors/ERROR_CODES.md) | `RATE_LIMIT_*`, `STREAM_*`, failure taxonomy for dashboards and alerts |
-| [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md) | Public surfaces for any new health/metrics or operator endpoints |
-| [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md) | Recovery and transition tests; optional reconciliation of M3 D1 (`resume` → `queued`) |
+| [docs/contracts/README.md](../contracts/README.md) | Contract index; status and change control |
+| [CONVENTIONS.md](../contracts/CONVENTIONS.md) | Naming, precedence, doc structure |
+| [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md) | Any new health/metrics/diagnostic HTTP surfaces; SSE/stream semantics; optional `resolution_type` tightening |
+| [EVENT_SCHEMAS.md](../contracts/events/EVENT_SCHEMAS.md) | Event families, projections, correlation fields |
+| [ERROR_CODES.md](../contracts/errors/ERROR_CODES.md) | `RATE_LIMIT_*`, `STREAM_*`, run/discovery failure taxonomy for tests and dashboards |
+| [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md) | Recovery tests; **M3 D1** (`resume` → `queued`) reconciliation |
 | [RUNTIME_CONTRACTS.md](../contracts/runtime/RUNTIME_CONTRACTS.md) | Checkpoints, artifacts, failure reports |
-| [CONVENTIONS.md](../contracts/CONVENTIONS.md) | Naming and precedence |
-| [infra/README.md](../../infra/README.md), [infra/PLAYWRIGHT_CI.md](../../infra/PLAYWRIGHT_CI.md) | Local and CI conventions |
+| [LOCAL_CONFIG_FORMATS.md](../contracts/config/LOCAL_CONFIG_FORMATS.md) | Redaction expectations for logs and operator-visible surfaces |
+| [DB_SCHEMA_STUBS.md](../contracts/db/DB_SCHEMA_STUBS.md) | Entities touched by backup/restore and replay (e.g. `run_events`, artifacts) |
 
-**Planner-owned product docs (non-contract):**
+**Infra and agent-runtime (operational, co-owned with planner for governance):**
 
 | Document | Role in M5 |
 | --- | --- |
-| [.cursor/rules/README.md](../../.cursor/rules/README.md) | Rules index for contributors and agents |
-| [docs/agent-runtime/SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md) | Skills and hooks plan |
+| [infra/README.md](../../infra/README.md) | Compose, migrations, smoke scripts, M4 UI build notes |
+| [infra/PLAYWRIGHT_CI.md](../../infra/PLAYWRIGHT_CI.md) | Playwright install parity (local vs CI) |
+| [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | Current CI jobs: `frontend` (`npm ci` + `npm run build`), `test` (Postgres service, migrations, `pytest tests/`, `infra/smoke_m3_playwright.py`) |
+| [.cursor/rules/README.md](../../.cursor/rules/README.md) | Rules index — **currently placeholder**; M5 should replace with concrete entries |
+| [docs/agent-runtime/SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md) | Skills/hooks plan — **currently placeholder**; M5 should define actionable next steps |
 
-## Implementation Targets (by owner)
+## Current repo baseline *(integration reality)*
 
-| Area | Typical paths |
+Use this as the **starting point** for M5 work (avoid re-planning what already exists):
+
+| Area | Baseline |
 | --- | --- |
-| Tests & CI | `tests/`, `.github/workflows/` |
-| Scripts & local ops | `infra/` (smoke, backup/restore, compose helpers) |
-| Backend instrumentation | `backend/core/` (logging, settings), `backend/api/` (optional endpoints), `backend/runtime/`, `backend/browser/` |
-| Docs | `docs/qa/` or `docs/architecture/` **only if** created under planner direction; prefer extending existing contract/infra docs first |
+| **CI** | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml): separate **frontend** job; **test** job with Postgres 16, `alembic upgrade head`, `pytest tests/ -v`, `python infra/smoke_m3_playwright.py` |
+| **Events store** | Run events persisted in **Postgres** (`run_events` per [infra/README.md](../../infra/README.md)); backup/restore scripts should target Postgres + artifact filesystem paths |
+| **Default pytest** | [`tests/conftest.py`](../../tests/conftest.py) **stubs** the background worker unless `JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1` — integration tests that need a real worker must be opt-in and documented |
+| **Smokes** | `infra/smoke_m2.py`, `infra/smoke_m3_playwright.py`, optional `infra/smoke_m4_api.py` (see [infra/README.md](../../infra/README.md)) |
+| **Rules / skills docs** | [`.cursor/rules/README.md`](../../.cursor/rules/README.md) and [SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md) are placeholders |
 
-## Deliverables
+## Carried forward from Milestone 3 and 4 *(inputs to M5)*
 
-### Observability and evidence
+These are **explicit reconciliation or hardening targets**, not optional nice-to-haves, unless marked optional below.
 
-- **Structured logging** — correlation with `request_id`, run id, and discovery run id where applicable; redaction rules aligned with [LOCAL_CONFIG_FORMATS.md](../contracts/config/LOCAL_CONFIG_FORMATS.md) and security posture from the master plan
-- **Browser artifacts** — retention or sampling policy for traces, screenshots, DOM snapshots (documented; implementation may be filesystem + DB refs)
-- **Decision / event trails** — operator can answer “what happened last step?” from persisted events + artifacts without rerunning blindly
+| Source | ID / topic | Severity | M5 intent |
+| --- | --- | --- | --- |
+| M3 | **D1** — `POST .../resume` sets `status=queued` vs state machine `paused → running` | Medium | **Choose one:** amend [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md) + API docs to codify re-queue semantics, **or** change implementation to match the written matrix — planner-owned contract decision |
+| M3 | **D2 / D3** — API pause / `state_transitioned` payload shapes differ from runtime | Low | Optional: unify or document producer-specific payloads in [EVENT_SCHEMAS.md](../contracts/events/EVENT_SCHEMAS.md) |
+| M3 | **D4** — default pytest does not run full worker loop | Medium | Opt-in CI or integration job with `JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1` + fixture path **or** document manual acceptance path with evidence |
+| M3 | **D5** — artifact `download` vs [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md) | Info | Close doc gap if still present |
+| M3 | Restart-from-checkpoint | Partial | Add automated or scripted **process restart** recovery evidence where feasible |
+| M4 | **SSE** — `EventSource` + `Last-Event-ID`; M4 noted “strengthen in M5 if flaky networks” | Medium | **SSE hardening:** reconnect policy, heartbeat/idle handling, server `id:` field consistency — may touch `backend/api/`, `frontend/`, contracts |
+| M4 | **`resolution_type`** on manual task resolve | Info | Optional enum in [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md) + validation (breaking: coordinate UI) |
+| M2 closeout (via M3) | Keyset / opaque cursors for events | Info | Optional if replay at scale becomes painful |
 
-### Testing and recovery
+## Deliverables *(concrete)*
 
-- **Integration tests** — discovery → queue → run → pause/resume paths (level of automation TBD; may require worker opt-in env flags per [tests/conftest.py](../../tests/conftest.py) patterns)
-- **Recovery tests** — resume after pause, cancel, and simulated failure classes covered in `ERROR_CODES.md`
-- **Replay or inspection tooling** — minimal “replay last N events” or export for debugging (scope: local operator, not a hosted observability product)
+### 1. Observability and evidence
 
-### Anti-fragility
+- Structured application logging: **correlation** with `request_id`, `run_id`, discovery run id where applicable; document field names and log levels.
+- **Redaction** aligned with [LOCAL_CONFIG_FORMATS.md](../contracts/config/LOCAL_CONFIG_FORMATS.md) and master plan security notes (no secrets in operator-visible logs by default).
+- **Artifact and trace policy** — retention, sampling, or size caps for Playwright traces, screenshots, DOM snapshots (defaults + env overrides); reference paths on disk and DB refs.
+- **Operator debuggability** — “what happened last step?” answerable from **events + artifacts** without blind reruns (may be minimal export or documented SQL + file layout).
 
-- **Rate limiting, pacing, cooldowns** — domain-scoped where contracts already reference `RATE_LIMIT_*` families; document policy in settings or `docs/contracts` as needed
-- **Backoff / retry** boundaries — clear separation between retryable and non-retryable codes per [ERROR_CODES.md](../contracts/errors/ERROR_CODES.md)
+### 2. Testing and recovery
 
-### Data safety
+- **Integration tests** — discovery → queue → run → pause/resume (level of automation per [test matrix](#test-matrix-and-ci-policy)); respect worker stub vs opt-in worker.
+- **Recovery tests** — cancel, failure classes, resume; align assertions with [ERROR_CODES.md](../contracts/errors/ERROR_CODES.md) and state machine after D1 resolution.
+- **Replay / inspection** — minimal tooling or documented workflow (not a full observability product).
 
-- **Backup / restore** — scripts for Postgres (and optionally artifact directory paths) documented in `infra/README.md`
+### 3. Anti-fragility (pacing / cooldowns)
 
-### Governance
+- Implement or wire through **domain-scoped** pacing and cooldowns where contracts reference `RATE_LIMIT_*` (including discovery cooldown already mocked in tests — replace with policy-backed behavior where intended).
+- Document tunable settings (env or settings module) and map outcomes to stable error codes.
 
-- **Cursor rules** — meaningful entries under `.cursor/rules/` beyond placeholders; link from `.cursor/rules/README.md`
-- **Skills / hooks plan** — update [docs/agent-runtime/SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md) with concrete next steps (not vapor)
+### 4. Data safety
 
-## Suggested Work Sequencing
+- **Backup / restore** scripts for Postgres; document artifact directories; update [infra/README.md](../../infra/README.md) with procedures and assumptions (paths, compose service names).
 
-1. Inventory gaps from M4 closeout and operator pain (flaky SSE, log noise, D1 contract alignment).
-2. Define **test matrix** (which flows run in CI vs manual/opt-in) to avoid flaky third-party sites.
-3. Implement **logging + correlation** and document **artifact retention** defaults.
-4. Add or extend **integration/recovery tests** in `tests/` with clear env gates.
-5. Implement **pacing/cooldown** hooks and document operator-tunable settings.
-6. Add **backup/restore** scripts and a short runbook in `infra/`.
-7. Finalize **rules + skills/hooks** docs and planner acceptance.
+### 5. Governance (rules and skills/hooks)
+
+- Replace placeholder [`.cursor/rules/README.md`](../../.cursor/rules/README.md) with an index pointing to **real** rule files (ownership, contracts-first workflow, secrets safety, milestone checks).
+- Add at least one substantive rule file under `.cursor/rules/` (content TBD by planner/infra collaboration).
+- Replace placeholder [SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md) with concrete hooks/skills roadmap (what exists globally vs what is repo-specific).
+
+### 6. Contract and ownership hygiene *(as needed)*
+
+- Batch planner-approved updates to `docs/contracts/*.md` for SSE, D1, optional `resolution_type`, and any new operator endpoints — **no casual drift**; follow [CONVENTIONS.md](../contracts/CONVENTIONS.md).
+- Update [FILE_OWNERSHIP.md](../ownership/FILE_OWNERSHIP.md) if M5 assigns clear owners to `.cursor/rules/`, `docs/agent-runtime/`, or CI-adjacent governance paths (currently underspecified).
+
+## Test matrix and CI policy *(recommended early deliverable)*
+
+Define explicitly:
+
+| Tier | Runs when | Examples |
+| --- | --- | --- |
+| **Default CI** | Every PR | Current: frontend build, pytest with stubbed worker, Playwright CLI smoke |
+| **Opt-in integration** | Nightly, manual, or labeled job | Full worker, `demo_apply.html` loop, restart tests — gated by env and secrets |
+| **Manual / operator** | Documented only | Live third-party portals |
+
+This avoids **flaky CI** from live internet while still meeting recovery goals.
+
+## Suggested work sequencing
+
+1. Lock **test matrix** and D1/SSE decision points with planner (reduces rework).
+2. **Logging + correlation + redaction** baseline; document artifact retention.
+3. **Pacing/cooldown** implementation across relevant modules with contract mapping.
+4. **Integration/recovery tests** with clear env gates; expand CI only when stable.
+5. **Backup/restore** + infra README runbook.
+6. **SSE hardening** (if in scope after matrix) with contract updates.
+7. **Rules + skills/hooks** docs and **FILE_OWNERSHIP** patch if needed.
+8. Planner **acceptance** and closeout table.
 
 ## Out of Scope
 
-- Outreach queue, recruiter enrichment, adaptive learning (Milestone 6 — master plan; `MILESTONE_6.md` not seeded yet)
-- Hosted multi-tenant deployment, external auth products
-- Full APM/SaaS observability stack (keep local-first)
+- Milestone 6: outreach queue, recruiter enrichment, adaptive learning (see [master plan](../../.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md))
+- Hosted multi-tenant deployment and external auth products
+- Full SaaS APM, distributed tracing products, or log aggregation stacks
 - Rewriting core contracts without planner/reviewer reconciliation
+- Replacing Postgres event storage with MongoDB (not a current requirement per [infra/README.md](../../infra/README.md))
 
 ## Acceptance Criteria
 
-- **Failure modes** — Documented paths exist to reproduce, diagnose, and **resume** common failures (manual steps acceptable where live portals are out of scope).
-- **Evidence** — Enough **logs + artifacts + events** to debug a failed application run without blindly rerunning from scratch.
-- **Pacing** — Policies exist so repeated brittle failures against the same portal are **throttled or cooled down** per contract error families.
-- **Data** — Backup/restore procedure for local stores is **documented and script-backed** at least for Postgres.
-- **Governance** — Rules README and skills/hooks doc reflect **actionable** guidance, not empty placeholders.
-- **Ownership** — Changes respect [FILE_OWNERSHIP.md](../ownership/FILE_OWNERSHIP.md); contract updates go through planner/reviewer.
+- **Failure modes** — Documented paths exist to **reproduce, diagnose, and resume** common failures; where live portals are unacceptable in CI, **documented manual or fixture-backed** evidence is acceptable if the test matrix says so.
+- **Evidence** — Operators can debug a failed run using **logs + persisted events + artifacts** without rerunning blindly from scratch.
+- **Pacing** — Policies exist so repeated brittle failures against the same portal/domain are **throttled, cooled down, or concurrency-limited**, with outcomes reflected in `RATE_LIMIT_*` or related documented codes.
+- **Data** — Backup/restore for local Postgres is **script-backed** and documented; artifact paths called out.
+- **Governance** — `.cursor/rules/` and `SKILLS_AND_HOOKS.md` are **actionable**, not placeholders.
+- **Contracts** — No unresolved **Medium** deviations (notably **D1**) left implicit: either fixed in code or formally documented in `docs/contracts/`.
+- **Ownership** — [FILE_OWNERSHIP.md](../ownership/FILE_OWNERSHIP.md) respected; shared contracts updated only via planner-tracked changes.
 
-## Handoff From Milestone 4
+## Handoff from Milestone 4
 
-- M4 reconciliation follow-ups: optional **`resolution_type` enum** in [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md); **SSE reconnect** robustness; formal amendment of **resume → `queued`** vs [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md) if product requires it.
-- Operator pain points collected during M4 UAT (feed into test matrix and logging priorities).
+- Operator pain points: log noise, flaky SSE, recovery affordances, artifact size — feed prioritization for logging, SSE hardening, and retention.
+- M4 closeout explicitly deferred: optional **`resolution_type` enum**, **SSE reconnect hardening**, formal **D1** amendment — carry into M5 deliverables or explicit “won’t fix” with rationale in closeout.
 
-## Handoff To Milestone 6
+## Handoff to Milestone 6
 
 - Stable operator workflow under stress; extension points for outreach and learning documented without destabilizing core pipelines.
 
-## Ownership and Dependency Notes
+## Ownership, dependency, and integration risks *(flagged conflicts)*
 
-| Topic | Owner |
-| --- | --- |
-| `infra/`, `tests/` | infra/QA |
-| `docs/contracts/*.md` | planner/reviewer (or explicit contract-update task) |
-| `backend/runtime/`, `backend/browser/` | browser automation builder |
-| `backend/api/`, `backend/core/`, `backend/db/` | backend/data |
-| `.cursor/rules/`, agent-runtime docs | planner/reviewer + infra/QA as co-authors for CI/rules content |
+| Severity | Topic | Notes |
+| --- | --- | --- |
+| **High** | **D1 vs state machine** | Requires coordinated change across **planner** (contracts), **backend** (API), **browser** (worker), possibly **frontend** (UX if status semantics change) |
+| **Medium** | **`.cursor/rules/` and `docs/agent-runtime/`** | Not listed in [FILE_OWNERSHIP.md](../ownership/FILE_OWNERSHIP.md); M5 should **assign owners** to avoid parallel incompatible edits (planner updates ownership doc) |
+| **Medium** | **SSE hardening** | Touches API streaming, possibly **frontend** reconnect logic, and **contracts**; sequence after test matrix to avoid churn |
+| **Medium** | **Pacing/cooldown** | Spans **backend/core**, **discovery**, **runtime**; needs a single policy owner (product/planner) and stable error mapping |
+| **Medium** | **CI scope creep** | Full browser e2e against live sites risks flaky pipelines; use opt-in jobs or fixtures per [Test matrix](#test-matrix-and-ci-policy) |
+| **Low** | **Optional `resolution_type` enum** | Breaking change for clients; coordinate **frontend** if implemented |
 
-**Escalate early:** Flaky CI requiring live internet; schema changes for new observability tables; any new public API surface.
+**Escalate early:** new persisted tables for metrics/policy; new public API routes; any change to default pytest worker stub behavior affecting all PRs.
 
-## Reconciliation Outcomes at Closeout
+## Reconciliation outcomes at closeout *(template)*
 
-*To be completed by planner/reviewer at Milestone 5 acceptance.*
+*Complete at M5 acceptance by planner/reviewer. Attach evidence (PR links, job names, doc sections).*
 
 | Area | Verdict | Notes / evidence |
 | --- | --- | --- |
-| Logging / correlation | TBD | |
-| Integration & recovery tests | TBD | |
-| Pacing / cooldown | TBD | |
-| Backup / restore | TBD | |
+| Logging / correlation / redaction | TBD | |
+| Events + artifacts debuggability | TBD | |
+| Integration & recovery tests | TBD | Include test matrix tier (default vs opt-in) |
+| Pacing / cooldown / `RATE_LIMIT_*` mapping | TBD | |
+| Backup / restore (Postgres + artifacts) | TBD | |
+| SSE / stream reliability | TBD | Link contract sections if updated |
+| M3 D1 (`resume` → `queued`) | TBD | Amended contract **or** code aligned to matrix |
+| M4 follow-ups (`resolution_type`, SSE notes) | TBD | Done / deferred with rationale |
 | Rules & skills/hooks docs | TBD | |
-| Contract drift | TBD | vs `docs/contracts/` |
+| `FILE_OWNERSHIP.md` updates for rules paths | TBD | |
+| Contract drift review | TBD | vs `docs/contracts/README.md` status |
 
-## Related Milestones
+## Related milestones
 
 - Previous: [Milestone 4](MILESTONE_4.md)
-- Next: Milestone 6 (outreach and learning) — [.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md](../../.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md) *(no `MILESTONE_6.md` in repo yet)*
+- Next: Milestone 6 (outreach and learning) — [master plan](../../.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md) *(no `MILESTONE_6.md` in repo yet)*
 
 ## Change Log
 
 - Seeded by planner/reviewer agent for M5 kickoff: purpose, owners, dependencies, deliverables, acceptance criteria, handoffs, closeout template.
+- **Finalized for execution:** master plan alignment; [current repo baseline](#current-repo-baseline) (CI, Postgres events, worker stub); explicit M3/M4 carryover table; concrete deliverables; test matrix policy; ownership/conflict flags; expanded closeout template; governance/FILE_OWNERSHIP gap called out.
