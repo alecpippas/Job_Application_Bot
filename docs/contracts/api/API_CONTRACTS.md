@@ -428,6 +428,8 @@ Rules:
 - Success `data`: `artifact_id`, `content_type`, `size_bytes`, `download_url`.
 - Errors: `ARTIFACT_NOT_FOUND`, `ARTIFACT_ACCESS_DENIED`.
 
+**Deployment note (informative):** `download_url` is built for the **GET-able download route** for the artifact. The server derives an absolute URL from the incoming request’s base URL (`Host` / scheme) when an HTTP request is available, or from **`JOB_BOT_PUBLIC_BASE_URL`** when not (see `backend/README.md`). If the app sits behind a **reverse proxy** that terminates TLS or rewrites the host, **without** correct `Forwarded` / `X-Forwarded-*` handling (for example Starlette `ProxyHeadersMiddleware`) or an explicit `JOB_BOT_PUBLIC_BASE_URL`, `download_url` may not match what the browser should use. Operators must set `JOB_BOT_PUBLIC_BASE_URL` or fix proxy forwarding so URLs match the client-visible origin.
+
 ### Replay cursor semantics
 
 - `cursor` is an opaque replay token derived from the last returned event position.
@@ -469,3 +471,4 @@ Rules:
 - Milestone 1 baseline API contracts completed, including envelope rules, endpoint groups, and streaming semantics.
 - Final planner/reviewer reconciliation aligned run/resource shapes, pagination, discovery progress, manual-task APIs, validation details, and stream projection rules.
 - **M2.1:** Replaced env-scalar discovery configuration with **intent-driven** `POST /api/discovery-runs` body; extended `DiscoveryRun` progress fields; deprecated legacy `sources`/`max_jobs` request shape; added discovery errors per [Error Codes](../errors/ERROR_CODES.md).
+- **M4:** Informative deployment note for artifact `download_url` behind reverse proxies and `JOB_BOT_PUBLIC_BASE_URL`.

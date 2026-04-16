@@ -12,6 +12,7 @@
   - `backend/api/`
   - `backend/core/`
   - `backend/db/`
+  - `backend/discovery/`
   - `backend/storage/`
   - backend implementation files under `backend/contracts/`
 - Browser Automation Builder agent owns:

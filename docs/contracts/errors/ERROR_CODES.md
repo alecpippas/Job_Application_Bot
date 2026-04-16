@@ -186,6 +186,12 @@ This document is informative for:
 - State transition failures SHOULD use `RUN_*` family.
 - Config loading failures SHOULD stop startup before processing user requests.
 
+## Unmapped framework and routing errors (informative)
+
+- FastAPI/Starlette may raise `HTTPException` or return a framework-level **404** for unmatched routes before application handlers run.
+- The global exception handler may map these to the standard API error envelope with **`SYSTEM_INTERNAL_ERROR`** while **preserving the HTTP status** (e.g. 404). Clients SHOULD treat **HTTP status** as authoritative for “not found” / routing when the envelope uses this generic system code.
+- This taxonomy does **not** define a dedicated canonical leaf code for generic framework 404s; adding one (for example `SYSTEM_ROUTE_NOT_FOUND`) would be a **contract revision** if UI or clients need a distinguishable code.
+
 ## Retryability Semantics
 
 - `Retryable = yes`: caller MAY retry automatically with backoff if idempotent.
@@ -200,6 +206,7 @@ This document is informative for:
 
 ## Change Log
 
+- **M4:** Documented informative behavior for unmapped `HTTPException` / framework 404s mapped to `SYSTEM_INTERNAL_ERROR` with status preserved.
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline taxonomy completed with family prefixes, canonical leaf codes, retryability, and API mapping guidance.
 - Final planner/reviewer reconciliation added discovery/application/manual-task resource error coverage required by the approved API contracts.

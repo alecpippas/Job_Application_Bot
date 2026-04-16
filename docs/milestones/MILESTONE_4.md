@@ -166,3 +166,4 @@ Implementation agents should design the UI **defensively** against these until r
 
 - Drafted at M3 closeout for frontend kickoff.
 - Finalized for implementation: status, owners, authoritative docs, dependency order, M3 deviation table, acceptance criteria, closeout template, scope clarifications.
+- Post–M4 backend pass: planner reconciled `ERROR_CODES.md` (framework 404 + `SYSTEM_INTERNAL_ERROR`), `API_CONTRACTS.md` (artifact `download_url` / reverse proxy), `FILE_OWNERSHIP.md` (`backend/discovery/` ownership).

@@ -64,6 +64,7 @@ This folder owns the normative contract documentation for:
 
 ## Change Log
 
+- **M4:** Planner reconciliation: `ERROR_CODES.md` (framework 404 / `SYSTEM_INTERNAL_ERROR` behavior), `API_CONTRACTS.md` (artifact `download_url` behind proxies), `FILE_OWNERSHIP.md` (`backend/discovery/` under backend/data).
 - Initial Milestone 1 seeding structure added by planner/reviewer agent.
 - Final Milestone 1 reconciliation approved baseline contract set and added cross-doc alignment updates.
 - **M2.1:** Intent-driven discovery updates across API, DB stubs, local config scope, and error codes; linked architecture doc.
