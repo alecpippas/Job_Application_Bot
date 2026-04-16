@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from backend.core.correlation import request_id_var
 from backend.core.ids import new_id
 from backend.db.models import RunEvent
 
@@ -43,7 +44,7 @@ def emit_event(
         artifact_ids=artifact_ids,
         application_id=application_id,
         job_id=job_id,
-        correlation_id=None,
+        correlation_id=request_id_var.get(),
         created_at=_utcnow(),
     )
     db.add(ev)

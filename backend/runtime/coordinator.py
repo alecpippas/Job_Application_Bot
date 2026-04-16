@@ -14,6 +14,7 @@ from backend.browser.executor import ActionExecutionError, execute_action
 from backend.browser.observer import observe_page
 from backend.browser.playwright_driver import PlaywrightDriver
 from backend.browser.verifier import verify_submission
+from backend.core.correlation import correlation_scope
 from backend.core.ids import new_id
 from backend.db.models import (
     AnswerBankEntry,
@@ -26,9 +27,16 @@ from backend.db.models import (
     Profile,
     RunEvent,
 )
+from backend.runtime.artifact_policy import (
+    ArtifactSizeExceededError,
+    get_artifact_policy,
+    should_capture_dom_snapshot,
+    should_capture_screenshot,
+)
 from backend.runtime.blob_store import save_bytes
 from backend.runtime.checkpoint import RunCheckpoint
 from backend.runtime.event_log import emit_event
+from backend.runtime.observability import runtime_step_scope
 from backend.runtime.llm_planner import maybe_resolve_field
 from backend.runtime.planner import plan_next_step
 from backend.runtime.state_machine import assert_transition
@@ -63,7 +71,14 @@ def load_latest_checkpoint(db: Session, run_id: str) -> RunCheckpoint | None:
             path = artifact_absolute_path(art)
             if not path.is_file():
                 continue
-            return RunCheckpoint.from_json_bytes(path.read_bytes())
+            cp = RunCheckpoint.from_json_bytes(path.read_bytes())
+            logger.info(
+                "resume_from_checkpoint run_id=%s step_index=%s phase=%s",
+                run_id,
+                cp.step_index,
+                cp.phase,
+            )
+            return cp
     return None
 
 
@@ -89,6 +104,7 @@ def persist_checkpoint(db: Session, run: ApplicationRun, cp: RunCheckpoint) -> A
             "artifact_type": "checkpoint",
             "content_type": art.content_type,
             "size_bytes": art.size_bytes,
+            "retention_hint": get_artifact_policy().retention_hint,
         },
         artifact_ids=[art.id],
         application_id=run.application_id,
@@ -99,12 +115,14 @@ def persist_checkpoint(db: Session, run: ApplicationRun, cp: RunCheckpoint) -> A
 
 
 def _screenshot_artifact(db: Session, run: ApplicationRun, png: bytes) -> str:
+    pol = get_artifact_policy()
     art = save_bytes(
         db,
         file_bytes=png,
         content_type="image/png",
         relative_dir=f"screenshots/{run.id}",
         filename_suffix=".png",
+        max_bytes=pol.max_screenshot_bytes,
     )
     emit_event(
         db,
@@ -117,6 +135,37 @@ def _screenshot_artifact(db: Session, run: ApplicationRun, png: bytes) -> str:
             "artifact_type": "screenshot",
             "content_type": art.content_type,
             "size_bytes": art.size_bytes,
+            "retention_hint": pol.retention_hint,
+        },
+        artifact_ids=[art.id],
+        application_id=run.application_id,
+        job_id=run.job_id,
+    )
+    return art.id
+
+
+def _dom_snapshot_artifact(db: Session, run: ApplicationRun, html_bytes: bytes) -> str:
+    pol = get_artifact_policy()
+    art = save_bytes(
+        db,
+        file_bytes=html_bytes,
+        content_type="text/html",
+        relative_dir=f"dom_snapshots/{run.id}",
+        filename_suffix=".html",
+        max_bytes=pol.max_dom_snapshot_bytes,
+    )
+    emit_event(
+        db,
+        run_id=run.id,
+        event_name="artifact_created",
+        producer="browser.observer",
+        severity="debug",
+        payload={
+            "artifact_id": art.id,
+            "artifact_type": "dom_snapshot",
+            "content_type": art.content_type,
+            "size_bytes": art.size_bytes,
+            "retention_hint": pol.retention_hint,
         },
         artifact_ids=[art.id],
         application_id=run.application_id,
@@ -185,6 +234,18 @@ def execute_run(db: Session, run_id: str, driver: PlaywrightDriver) -> None:
         _fail(db, run, "SYSTEM_INTERNAL_ERROR", "Missing job/application/profile")
         return
 
+    with correlation_scope(run_id=run_id):
+        _execute_run_body(db, run, job, app, profile, driver)
+
+
+def _execute_run_body(
+    db: Session,
+    run: ApplicationRun,
+    job: Job,
+    app: Application,
+    profile: Profile,
+    driver: PlaywrightDriver,
+) -> None:
     answers = (
         db.execute(
             select(AnswerBankEntry).where(
@@ -209,6 +270,7 @@ def execute_run(db: Session, run_id: str, driver: PlaywrightDriver) -> None:
 
     page = driver.new_page()
     page_id = new_id("page")
+    observation_index = 0
 
     def llm_decide(f: dict[str, Any], observed: dict[str, Any], prof: Any, ans: list[Any]) -> Any:
         return maybe_resolve_field(f, observed, prof, ans)
@@ -259,6 +321,24 @@ def execute_run(db: Session, run_id: str, driver: PlaywrightDriver) -> None:
                     db.commit()
                     return
                 cp.recovery_attempts += 1
+                emit_event(
+                    db,
+                    run_id=run.id,
+                    event_name="recovery_attempted",
+                    producer="runtime.recovery",
+                    severity="warn",
+                    payload={
+                        "recovery_id": new_id("rec"),
+                        "trigger_error_code": "SYSTEM_INTERNAL_ERROR",
+                        "strategy": "retry_verification",
+                        "result": "failed",
+                        "attempt_index": cp.recovery_attempts,
+                        "max_attempts": 3,
+                    },
+                    error_code="SYSTEM_INTERNAL_ERROR",
+                    application_id=run.application_id,
+                    job_id=run.job_id,
+                )
                 persist_checkpoint(db, run, cp)
                 if cp.recovery_attempts >= 3:
                     _pause_manual(
@@ -302,22 +382,47 @@ def execute_run(db: Session, run_id: str, driver: PlaywrightDriver) -> None:
                     )
                     return
 
-            png = page.screenshot(full_page=False)
-            shot_id = _screenshot_artifact(db, run, png)
+            observation_index += 1
+            pol = get_artifact_policy()
+            shot_id: str | None = None
+            shot_artifact_ids: list[str] | None = None
+            if should_capture_screenshot(observation_index=observation_index, policy=pol):
+                try:
+                    png = page.screenshot(full_page=False)
+                    shot_id = _screenshot_artifact(db, run, png)
+                    shot_artifact_ids = [shot_id]
+                except ArtifactSizeExceededError:
+                    logger.warning(
+                        "screenshot skipped: exceeds cap (ARTIFACT_UPLOAD_FAILED) run_id=%s",
+                        run.id,
+                    )
+            if should_capture_dom_snapshot(observation_index=observation_index, policy=pol):
+                try:
+                    raw_html = page.content().encode("utf-8")
+                    if len(raw_html) > pol.max_dom_snapshot_bytes:
+                        raw_html = raw_html[: pol.max_dom_snapshot_bytes]
+                    dom_aid = _dom_snapshot_artifact(db, run, raw_html)
+                    observed["raw_dom_artifact_id"] = dom_aid
+                except ArtifactSizeExceededError:
+                    logger.warning("dom_snapshot skipped: size cap")
+
+            po_payload: dict[str, Any] = {
+                "page_id": observed["page_id"],
+                "url": observed["url"],
+                "page_fingerprint": observed["page_fingerprint"],
+                "field_count": len(observed.get("form_fields") or []),
+                "validation_message_count": len(observed.get("validation_messages") or []),
+            }
+            if observed.get("raw_dom_artifact_id"):
+                po_payload["raw_dom_artifact_id"] = observed["raw_dom_artifact_id"]
             emit_event(
                 db,
                 run_id=run.id,
                 event_name="page_observed",
                 producer="browser.observer",
                 severity="info",
-                payload={
-                    "page_id": observed["page_id"],
-                    "url": observed["url"],
-                    "page_fingerprint": observed["page_fingerprint"],
-                    "field_count": len(observed.get("form_fields") or []),
-                    "validation_message_count": len(observed.get("validation_messages") or []),
-                },
-                artifact_ids=[shot_id],
+                payload=po_payload,
+                artifact_ids=shot_artifact_ids,
                 application_id=run.application_id,
                 job_id=run.job_id,
             )
@@ -363,116 +468,135 @@ def execute_run(db: Session, run_id: str, driver: PlaywrightDriver) -> None:
             action["step_id"] = step_id
             action["run_id"] = run.id
 
-            emit_event(
-                db,
-                run_id=run.id,
-                event_name="action_planned",
-                producer="runtime.planner",
-                severity="info",
-                step_id=step_id,
-                payload={
-                    "action_id": action["action_id"],
-                    "action_type": action["action_type"],
-                    "target_ref": action["target_ref"],
-                    "expected_postcondition": action.get("expected_postcondition"),
-                    "origin": action.get("origin", "deterministic"),
-                    "safety_level": action.get("safety_level"),
-                },
-                application_id=run.application_id,
-                job_id=run.job_id,
-            )
-
-            t0 = _utcnow()
-            try:
-                result = execute_action(
-                    page,
-                    run_id=run.id,
-                    page_id=page_id,
-                    action=action,
-                    observed=observed,
-                )
-            except ActionExecutionError as e:
-                _record_step(
-                    db,
-                    run,
-                    step_id,
-                    action,
-                    outcome="failed",
-                    error_code=e.code,
-                )
+            with runtime_step_scope(step_id):
                 emit_event(
                     db,
                     run_id=run.id,
-                    event_name="action_failed",
+                    event_name="action_planned",
+                    producer="runtime.planner",
+                    severity="info",
+                    step_id=step_id,
+                    payload={
+                        "action_id": action["action_id"],
+                        "action_type": action["action_type"],
+                        "target_ref": action["target_ref"],
+                        "expected_postcondition": action.get("expected_postcondition"),
+                        "origin": action.get("origin", "deterministic"),
+                        "safety_level": action.get("safety_level"),
+                    },
+                    application_id=run.application_id,
+                    job_id=run.job_id,
+                )
+
+                try:
+                    result = execute_action(
+                        page,
+                        run_id=run.id,
+                        page_id=page_id,
+                        action=action,
+                        observed=observed,
+                    )
+                except ActionExecutionError as e:
+                    _record_step(
+                        db,
+                        run,
+                        step_id,
+                        action,
+                        outcome="failed",
+                        error_code=e.code,
+                    )
+                    emit_event(
+                        db,
+                        run_id=run.id,
+                        event_name="action_failed",
+                        producer="browser.executor",
+                        severity="error",
+                        step_id=step_id,
+                        payload={
+                            "action_id": action["action_id"],
+                            "step_id": step_id,
+                            "action_type": action["action_type"],
+                            "outcome": "failed",
+                            "error_code": e.code,
+                            "retryable": e.retryable,
+                        },
+                        error_code=e.code,
+                        application_id=run.application_id,
+                        job_id=run.job_id,
+                    )
+                    emit_event(
+                        db,
+                        run_id=run.id,
+                        event_name="recovery_attempted",
+                        producer="runtime.recovery",
+                        severity="warn",
+                        step_id=step_id,
+                        payload={
+                            "recovery_id": new_id("rec"),
+                            "trigger_error_code": e.code,
+                            "strategy": "none",
+                            "result": "failed",
+                            "attempt_index": 1,
+                            "max_attempts": 1,
+                        },
+                        error_code=e.code,
+                        application_id=run.application_id,
+                        job_id=run.job_id,
+                    )
+                    _pause_manual(
+                        db,
+                        run,
+                        "recovery_failed",
+                        e.code,
+                        "Action failed; automated recovery not implemented for this path.",
+                    )
+                    return
+
+                duration_ms = int((result.get("duration_ms") or 0))
+                new_obs = result.get("new_observation") or observed
+                emit_event(
+                    db,
+                    run_id=run.id,
+                    event_name="action_executed",
                     producer="browser.executor",
-                    severity="error",
+                    severity="info",
                     step_id=step_id,
                     payload={
                         "action_id": action["action_id"],
                         "step_id": step_id,
                         "action_type": action["action_type"],
-                        "outcome": "failed",
-                        "error_code": e.code,
-                        "retryable": e.retryable,
+                        "outcome": "succeeded",
+                        "postcondition_satisfied": True,
+                        "duration_ms": duration_ms,
+                        "new_page_fingerprint": new_obs.get("page_fingerprint"),
                     },
-                    error_code=e.code,
                     application_id=run.application_id,
                     job_id=run.job_id,
                 )
-                _pause_manual(
-                    db,
-                    run,
-                    "recovery_failed",
-                    e.code,
-                    "Action failed; automated recovery not implemented for this path.",
-                )
-                return
 
-            duration_ms = int((result.get("duration_ms") or 0))
-            new_obs = result.get("new_observation") or observed
-            emit_event(
-                db,
-                run_id=run.id,
-                event_name="action_executed",
-                producer="browser.executor",
-                severity="info",
-                step_id=step_id,
-                payload={
-                    "action_id": action["action_id"],
-                    "step_id": step_id,
-                    "action_type": action["action_type"],
-                    "outcome": "succeeded",
-                    "postcondition_satisfied": True,
-                    "duration_ms": duration_ms,
-                    "new_page_fingerprint": new_obs.get("page_fingerprint"),
-                },
-                application_id=run.application_id,
-                job_id=run.job_id,
-            )
+                _record_step(db, run, step_id, action, outcome="succeeded", error_code=None)
+                run.current_step_id = step_id
 
-            _record_step(db, run, step_id, action, outcome="succeeded", error_code=None)
-            run.current_step_id = step_id
+                if action["action_type"] == "goto_url":
+                    cp.phase = "fill"
+                if action["action_type"] == "submit_form":
+                    cp.submitted_clicked = True
+                    cp.phase = "verify"
 
-            if action["action_type"] == "goto_url":
-                cp.phase = "fill"
-            if action["action_type"] == "submit_form":
-                cp.submitted_clicked = True
-                cp.phase = "verify"
-
-            # Refresh filled from latest observation
-            for f in new_obs.get("form_fields") or []:
-                if f.get("current_value"):
-                    filled.add(f["field_id"])
-            cp.filled_field_ids = sorted(filled)
-            cp.step_index = (cp.step_index or 0) + 1
-            cp.page_fingerprint = new_obs.get("page_fingerprint")
-            persist_checkpoint(db, run, cp)
-            db.commit()
+                # Refresh filled from latest observation
+                for f in new_obs.get("form_fields") or []:
+                    if f.get("current_value"):
+                        filled.add(f["field_id"])
+                cp.filled_field_ids = sorted(filled)
+                cp.step_index = (cp.step_index or 0) + 1
+                cp.page_fingerprint = new_obs.get("page_fingerprint")
+                persist_checkpoint(db, run, cp)
+                db.commit()
 
     except Exception as e:
         logger.exception("run failed")
         db.rollback()
-        run = db.get(ApplicationRun, run_id)
+        run = db.get(ApplicationRun, run.id)
         if run and run.status == "running":
             _fail(db, run, "SYSTEM_INTERNAL_ERROR", str(e)[:500])
     finally:

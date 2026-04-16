@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from backend.core.ids import new_id
 from backend.core.settings import get_settings
 from backend.db.models import Artifact
+from backend.runtime.artifact_policy import enforce_max_bytes
 
 
 def _utcnow() -> datetime:
@@ -23,8 +24,14 @@ def save_bytes(
     content_type: str,
     relative_dir: str,
     filename_suffix: str,
+    max_bytes: int | None = None,
 ) -> Artifact:
-    """Write under artifact_dir/relative_dir and insert Artifact row."""
+    """Write under artifact_dir/relative_dir and insert Artifact row.
+
+    When ``max_bytes`` is set, raises ArtifactSizeExceededError before writing (M5 caps).
+    """
+    if max_bytes is not None:
+        enforce_max_bytes(data=file_bytes, limit=max_bytes, kind=relative_dir.split("/")[0])
     settings = get_settings()
     base = settings.artifact_dir / relative_dir
     base.mkdir(parents=True, exist_ok=True)
