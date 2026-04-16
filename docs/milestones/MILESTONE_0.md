@@ -17,4 +17,4 @@
 
 ## Related milestones
 
-- [Milestone 1](MILESTONE_1.md) · [Milestone 2](MILESTONE_2.md) · [Milestone 3](MILESTONE_3.md) · [Milestone 4](MILESTONE_4.md)
+- [Milestone 1](MILESTONE_1.md) · [Milestone 2](MILESTONE_2.md) · [Milestone 3](MILESTONE_3.md) · [Milestone 4](MILESTONE_4.md) · [Milestone 5](MILESTONE_5.md)

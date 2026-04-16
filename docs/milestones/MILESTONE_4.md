@@ -6,11 +6,11 @@ Deliver the **local React + TypeScript operator console** so a single user can c
 
 ## Status
 
-- Current status: `Ready for implementation`
+- Current status: **`Accepted (M4 closeout)`**
 - Milestone owner: planner/reviewer agent (this document and acceptance)
-- Execution lead: **frontend agent**
+- Execution lead: **frontend agent** (implementation); **infra/QA** (CI + smoke scripts)
 
-**Prerequisite:** [Milestone 3](MILESTONE_3.md) is **`Accepted with documented deviations`**. Implementation agents MUST treat M3 closeout deviation IDs **D1–D6** as normative UX and integration constraints until contracts are amended.
+**Prerequisite:** [Milestone 3](MILESTONE_3.md) is **`Accepted with documented deviations`**. M3 deviation IDs **D1–D6** remain documented product/API behavior unless a later contract revision changes them.
 
 ## Primary Owners
 
@@ -123,6 +123,16 @@ Implementation agents should design the UI **defensively** against these until r
 - Event timeline remains usable for long runs (virtualization, pagination, or “load more” on replay).
 - **Ownership:** changes confined to `frontend/` except agreed generated artifacts; backend changes only via backend/data agent with planner involvement when contracts change.
 
+### Acceptance criteria evaluation *(M4 closeout)*
+
+| Criterion | Result | Notes |
+| --- | --- | --- |
+| End-to-end operator path without SQL | **Pass** | Pages cover profile, preferences, materials, intent discovery, jobs, queue, applications, runs, run detail (SSE + replay + artifacts), manual tasks (`frontend/src/pages/*`, `App.tsx` routes). |
+| Live status / pause / manual tasks | **Pass** | TanStack Query + polling where needed; `RunDetailPage` handles D1/D2/D3 copy and `MANUAL_TASKS_UNRESOLVED`. |
+| Contract-traceable API usage | **Pass** | All calls use `/api/...` via `api/client.ts`; `types.ts` references contract docs; no Python/runtime imports in `frontend/src`. |
+| Long event streams | **Pass** | Run events use `useInfiniteQuery` paginated replay; live SSE merged by `event_id` (`RunDetailPage`, `useRunEventStream.ts`). |
+| Ownership | **Pass** | Frontend under `frontend/`; backend CORS and envelopes in `backend/api/`; `docs/contracts` updated by planner where noted below. |
+
 ## Handoff From Milestone 3
 
 - **Projections:** `application_run_to_resource`, `run_event_to_projection` in `backend/contracts/projections.py` match API listings in [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md).
@@ -147,23 +157,34 @@ Implementation agents should design the UI **defensively** against these until r
 
 ## Reconciliation Outcomes at Closeout
 
-*To be completed by planner/reviewer at Milestone 4 acceptance.*
+**Verdict:** **`Accepted`** — operator UI, API integration, and guardrail automation meet Milestone 4 scope; remaining items are **follow-ups** for Milestone 5 or optional contract tightening, not blockers.
 
 | Area | Verdict | Notes / evidence |
 | --- | --- | --- |
-| Contract vs UI usage | TBD | Routes and fields traced to `API_CONTRACTS.md` |
-| D1–D3 UX handling | TBD | Screenshots or checklist for resume/pause behavior |
-| SSE + replay | TBD | Reconnect, `Last-Event-ID`, cursor replay |
-| Manual tasks + resume | TBD | `MANUAL_TASKS_UNRESOLVED` path covered |
-| Ownership | TBD | `FILE_OWNERSHIP.md` compliance |
+| Contract vs UI usage | **Pass** | `frontend/src` routes match published API paths; `types.ts` aligns with envelope + resources from `API_CONTRACTS.md` / `EVENT_SCHEMAS.md`. |
+| D1–D3 UX handling | **Pass** | `RunDetailPage.tsx`: requeued-after-resume hint (D1), polling + timeline note (D2/D3). |
+| SSE + replay | **Pass** | `GET .../events` infinite replay + `EventSource` on `.../events/stream` (`useRunEventStream.ts`). Native `EventSource` reconnect uses `Last-Event-ID` when the server emits SSE `id:` fields; **no custom reconnect URL** in code—acceptable for M4; strengthen in M5 if flaky networks need it. |
+| Manual tasks + resume | **Pass** | Resolve mutation + `MANUAL_TASKS_UNRESOLVED` handling on resume. |
+| Ownership | **Pass** | `FILE_OWNERSHIP.md` includes `backend/discovery/` under backend/data; planner-owned contract updates applied for M4 (see below). |
+| Infra / CI | **Pass** | `.github/workflows/ci.yml` job `frontend`: `npm ci` + `npm run build`; `infra/README.md` M4 section; optional `infra/smoke_m4_api.py`. |
+
+### Contract vs implementation notes *(planner reconciliation)*
+
+| Topic | Assessment |
+| --- | --- |
+| `docs/contracts/README.md`, `API_CONTRACTS.md`, `ERROR_CODES.md` | Post–M4 backend/UI pass: artifact `download_url` deployment note; informative `SYSTEM_INTERNAL_ERROR` + framework 404 behavior; index change log updated. |
+| CORS | `backend/api/main.py` uses `CORSMiddleware` when `cors_allowed_origins` is set (settings); supports `VITE_API_BASE` cross-origin dev. |
+| `manual-tasks/resolve` `resolution_type` | Still a **string** in `API_CONTRACTS.md` without enumerated values; UI uses a free-text default—**optional** future enum in contracts + validation. |
+| M3 D1 (resume → `queued`) | Documented; UI aligned; formal state-machine amendment still deferred to M5 if desired. |
 
 ## Related Milestones
 
 - Previous: [Milestone 3](MILESTONE_3.md)
-- Next: Milestone 5 (observability, recovery, QA) — [.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md](../../.cursor/plans/job-bot-architecture_f4c9bbe7.plan.md) *(no `MILESTONE_5.md` in repo yet)*
+- Next: [Milestone 5: Observability, Recovery, and QA Hardening](MILESTONE_5.md)
 
 ## Change Log
 
 - Drafted at M3 closeout for frontend kickoff.
 - Finalized for implementation: status, owners, authoritative docs, dependency order, M3 deviation table, acceptance criteria, closeout template, scope clarifications.
 - Post–M4 backend pass: planner reconciled `ERROR_CODES.md` (framework 404 + `SYSTEM_INTERNAL_ERROR`), `API_CONTRACTS.md` (artifact `download_url` / reverse proxy), `FILE_OWNERSHIP.md` (`backend/discovery/` ownership).
+- **M4 closeout:** `Accepted`; acceptance criteria evaluation table; reconciliation outcomes; infra/CI evidence; follow-ups noted for optional `resolution_type` enum and M5 SSE hardening.

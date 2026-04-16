@@ -254,7 +254,7 @@ Backend/data cleanup is **approved as in-scope** for the stated goal (shared mod
 ## Related Milestones
 
 - Previous: [Milestone 2](MILESTONE_2.md) · [Milestone 2.1](MILESTONE_2_1.md)
-- Next: [Milestone 4: Local frontend and operator UX](MILESTONE_4.md)
+- Next: [Milestone 4: Local frontend and operator UX](MILESTONE_4.md) · [Milestone 5](MILESTONE_5.md)
 
 ## Change Log
 

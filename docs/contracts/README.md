@@ -10,8 +10,8 @@ Authoritative documentation for build-agent contracts and runtime/application co
 
 ## Status
 
-- Current status: `Approved (Milestone 1 + M2.1 discovery-intent revision)`
-- This index and the linked docs reflect Milestone 1 reconciliation plus post–M2 discovery contract updates.
+- Current status: `Approved (Milestone 1 + M2.1 discovery-intent revision + M4 operator-UI reconciliation)`
+- This index and the linked docs reflect Milestone 1 reconciliation plus post–M2 discovery contract updates and Milestone 4 planner notes (artifact URLs, framework error mapping).
 
 ## Scope
 
@@ -64,6 +64,7 @@ This folder owns the normative contract documentation for:
 
 ## Change Log
 
+- **M4 closeout:** Milestone 4 accepted; index status line updated to reflect M4 reconciliation.
 - **M4:** Planner reconciliation: `ERROR_CODES.md` (framework 404 / `SYSTEM_INTERNAL_ERROR` behavior), `API_CONTRACTS.md` (artifact `download_url` behind proxies), `FILE_OWNERSHIP.md` (`backend/discovery/` under backend/data).
 - Initial Milestone 1 seeding structure added by planner/reviewer agent.
 - Final Milestone 1 reconciliation approved baseline contract set and added cross-doc alignment updates.

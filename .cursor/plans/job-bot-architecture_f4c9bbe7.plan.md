@@ -16,10 +16,10 @@ todos:
     status: completed
   - id: milestone-3
     content: Build the browser automation runtime and application state machine.
-    status: pending
+    status: completed
   - id: milestone-4
     content: Build the local frontend and human-in-the-loop operator flows.
-    status: pending
+    status: completed
   - id: milestone-5
     content: Add observability, QA hardening, recovery flows, and release rules.
     status: pending
