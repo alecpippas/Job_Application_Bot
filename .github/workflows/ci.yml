@@ -1,4 +1,5 @@
 # Infra/QA: Python path per infra/PLAYWRIGHT_CI.md; frontend build job for Milestone 4 operator UI.
+# Test matrix: infra/TEST_MATRIX.md (default PR vs opt-in integration).
 name: CI
 
 on:
@@ -6,6 +7,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:
 
 jobs:
   frontend:
@@ -66,3 +68,46 @@ jobs:
 
       - name: M3 Playwright CLI smoke (parity with local infra)
         run: python infra/smoke_m3_playwright.py
+
+  # Opt-in only (manual Actions tab): real runtime worker entrypoint tests — not on every PR.
+  # See infra/TEST_MATRIX.md and tests/conftest.py (JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS).
+  integration_opt_in:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: jobbot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      JOB_BOT_DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/jobbot
+      JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python package and dev tools
+        run: pip install -e ".[dev]"
+
+      - name: Install Playwright browser (Chromium) and OS deps
+        run: playwright install --with-deps chromium
+
+      - name: Run database migrations
+        run: alembic -c backend/db/alembic.ini upgrade head
+
+      - name: Pytest (opt-in worker integration module only)
+        run: pytest tests/test_integration_worker_opt_in.py -v --tb=short

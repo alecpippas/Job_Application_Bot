@@ -35,8 +35,13 @@ playwright install chromium
 pytest tests/test_api_contracts_m3.py -q
 ```
 
+## Milestone 5 (recovery + opt-in worker)
+
+- **[infra/TEST_MATRIX.md](../infra/TEST_MATRIX.md)** — CI tiers, env gates, acceptance mapping.
+- `test_integration_recovery_m5.py` — cancel/replay events, resume-from-paused (DB-seeded) surface for D1, manual-task gate (`MANUAL_TASKS_UNRESOLVED`); runs in **default** CI (worker stubbed).
+- `test_integration_worker_opt_in.py` — only when `JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1` (local or manual `workflow_dispatch` job in CI).
+
 ## Future
 
 - integration tests (full discovery against real connectors)
-- end-to-end browser runs against fixture HTML (with worker enabled)
-- recovery and failure-flow tests
+- end-to-end browser runs against fixture HTML (with worker enabled) when stable for opt-in CI

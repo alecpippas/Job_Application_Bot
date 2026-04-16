@@ -42,6 +42,7 @@ Workflow: [.github/workflows/ci.yml](../.github/workflows/ci.yml)
 - **Frontend (Milestone 4):** a separate job builds the operator UI under `frontend/` (`npm ci`, `npm run build`; uses `frontend/package-lock.json`).
 - **Python tests:** sets `JOB_BOT_DATABASE_URL` for the job container to reach the Postgres service.
 - Runs `pip install -e ".[dev]"`, `playwright install --with-deps chromium`, Alembic `upgrade head`, then full `pytest tests/` plus `infra/smoke_m3_playwright.py`.
+- **Opt-in integration** (`integration_opt_in` job): runs only on **`workflow_dispatch`** (manual run in Actions). Sets `JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1` and runs `tests/test_integration_worker_opt_in.py` — see [TEST_MATRIX.md](TEST_MATRIX.md).
 
 ## Pytest and the runtime worker
 
@@ -56,5 +57,6 @@ pytest tests/ -v
 
 ## Related docs
 
+- Test matrix (default vs opt-in CI): `infra/TEST_MATRIX.md`
 - Milestone scope: `docs/milestones/MILESTONE_3.md`
 - Runtime/browser ownership: `docs/ownership/FILE_OWNERSHIP.md`

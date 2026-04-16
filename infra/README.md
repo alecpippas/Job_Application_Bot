@@ -1,5 +1,9 @@
 # Local infrastructure
 
+## Test matrix (Milestone 5)
+
+See **[TEST_MATRIX.md](TEST_MATRIX.md)** for **default PR CI** vs **opt-in / manual** tiers, env gates (`JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS`), and mapping to Milestone 5 acceptance criteria.
+
 ## Docker Compose (Postgres + Qdrant)
 
 From the repository root:
@@ -78,3 +82,41 @@ python infra/smoke_m4_api.py
 ```
 
 This is intended for local or manual smoke, not as a substitute for M5 browser e2e. CI does **not** start the API for this script; the main pipeline already exercises HTTP contracts via `pytest tests/`.
+
+## Artifact storage (filesystem)
+
+The API stores blob files under **`JOB_BOT_ARTIFACT_DIR`** (default relative path **`data/artifacts`**; see `backend/core/settings.py`). Screenshots, PDFs, and Playwright traces referenced by DB rows live on disk here — **back up this directory** alongside Postgres when you care about full replay.
+
+## Backup and restore (Postgres + artifacts)
+
+**Postgres** — requires `pg_dump` / `pg_restore` on your PATH (PostgreSQL client tools). Uses the same `JOB_BOT_DATABASE_URL` as the app (Compose default: `postgresql+psycopg://postgres:postgres@localhost:5432/jobbot`).
+
+From the repository root, with `pip install -e .` and client tools installed:
+
+```bash
+python infra/backup_postgres.py -o backups/jobbot.dump
+# restore into an existing empty database (create DB first if needed)
+python infra/restore_postgres.py -i backups/jobbot.dump
+```
+
+`--clean` on restore drops objects before recreate — use only when you intend to replace schema objects in the target database.
+
+**Artifacts** — portable archive of the artifact tree:
+
+```bash
+python infra/backup_artifacts.py -o backups/artifacts.tar.gz
+```
+
+Restore by extracting the tarball next to your repo root (or into a chosen `JOB_BOT_ARTIFACT_DIR`) so storage keys in Postgres still resolve.
+
+**Compose note:** if Postgres runs in Docker, point `JOB_BOT_DATABASE_URL` at the published host port (often `localhost:5432`) when invoking the scripts from the host — same as local API usage.
+
+Quick check (no DB connection):
+
+```bash
+python infra/smoke_m5_paths.py
+```
+
+## GitHub Actions (opt-in integration job)
+
+The default workflow runs frontend build, pytest (stubbed worker), and `infra/smoke_m3_playwright.py`. An additional job **`integration_opt_in`** runs only on **manual `workflow_dispatch`** and sets `JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1` for `tests/test_integration_worker_opt_in.py`. See `.github/workflows/ci.yml` and [TEST_MATRIX.md](TEST_MATRIX.md).

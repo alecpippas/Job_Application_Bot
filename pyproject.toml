@@ -42,4 +42,5 @@ pythonpath = ["."]
 markers = [
     "requires_db: needs Postgres (used by conftest skip logic)",
     "playwright_ci: Chromium launch smoke (requires playwright install chromium)",
+    "integration_worker: requires JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1 (see infra/TEST_MATRIX.md)",
 ]
