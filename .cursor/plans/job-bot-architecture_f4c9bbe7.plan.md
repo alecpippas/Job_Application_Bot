@@ -22,7 +22,7 @@ todos:
     status: completed
   - id: milestone-5
     content: Add observability, QA hardening, recovery flows, and release rules.
-    status: pending
+    status: completed
   - id: milestone-6
     content: Add outreach, adaptive learning, and broader portal coverage.
     status: pending

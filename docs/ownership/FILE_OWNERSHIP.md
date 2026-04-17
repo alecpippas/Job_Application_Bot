@@ -7,7 +7,10 @@
   - `docs/milestones/`
   - `docs/ownership/`
   - `docs/contracts/`
+  - `docs/agent-runtime/`
   - `.cursor/plans/`
+  - `.cursor/rules/`
+  - `.cursor/skills/` (index and repo-scoped skill docs only; user-global Cursor skills live outside the repo)
 - Backend/Data agent owns:
   - `backend/api/`
   - `backend/core/`

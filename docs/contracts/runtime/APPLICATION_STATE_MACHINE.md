@@ -6,7 +6,7 @@ Define the lifecycle states and legal transitions for application execution runs
 
 ## Status
 
-- Current status: `Approved (Milestone 1 reconciled baseline)`
+- Current status: `Approved (Milestone 1 reconciled baseline + Milestone 5 control-plane resume reconciliation)`
 - Primary drafting owner: browser automation builder agent
 - Review partners: backend/data agent, frontend agent, infra/QA agent
 - Reconciliation owner: planner/reviewer agent
@@ -102,11 +102,11 @@ This document is informative for:
   - Runtime cannot continue safely or operator requested stop.
   - `pause_reason` MUST be populated.
 - Allowed outgoing transitions:
-  - `paused -> running` (resume with satisfied prerequisites)
+  - `paused -> queued` (control plane resume: re-queue for worker after `pause_reason` cleared — see [API Contracts](../api/API_CONTRACTS.md) `POST .../resume`; worker then claims `queued -> running`)
+  - `paused -> running` (resume with satisfied prerequisites when the coordinator can hand off without an intermediate `queued` persistence — implementation-dependent)
   - `paused -> failed` (manual resolution impossible or expiration)
   - `paused -> cancelled` (operator aborts)
 - Forbidden transitions:
-  - `paused -> queued`
   - `paused -> submitted`
 - Event expectations:
   - `run_paused`
@@ -173,7 +173,8 @@ This document is informative for:
 | `running` | `submitted` | yes | submission verified | runtime verifier | `RUN_TRANSITION_FORBIDDEN` |
 | `running` | `failed` | yes | unrecoverable failure | runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
 | `running` | `cancelled` | yes | operator/policy cancel | API/runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
-| `paused` | `running` | yes | resume with prerequisites met | runtime coordinator | `MANUAL_TASKS_UNRESOLVED` / `RUN_CHECKPOINT_MISSING` |
+| `paused` | `queued` | yes | API resume re-queues for worker (M3 D1 / M5 reconciliation) | API / control plane | `MANUAL_TASKS_UNRESOLVED` / `RUN_CHECKPOINT_MISSING` |
+| `paused` | `running` | yes | resume with prerequisites met (direct handoff when no intermediate `queued`) | runtime coordinator | `MANUAL_TASKS_UNRESOLVED` / `RUN_CHECKPOINT_MISSING` |
 | `paused` | `failed` | yes | resume timeout or unrecoverable block | runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
 | `paused` | `cancelled` | yes | operator cancel | API/runtime coordinator | `RUN_TRANSITION_FORBIDDEN` |
 | terminal (`submitted`,`failed`,`cancelled`) | any non-terminal | no | n/a | n/a | `RUN_TRANSITION_FORBIDDEN` |
@@ -216,7 +217,7 @@ This document is informative for:
 
 ## API and DB Consistency Rules
 
-- `application_runs.status` and API `ApplicationRun.status` MUST always be this state-machine value.
+- `application_runs.status` and API `ApplicationRun.status` MUST always be one of the **Required Top-Level States** and MUST follow the **Legal Transition Matrix** (including `paused -> queued` from control-plane resume where implemented).
 - `applications.status` may be a projection but MUST remain consistent (`in_progress` corresponds to run `running`/`paused`).
 - Transition validation failures MUST surface as `409` with `RUN_TRANSITION_FORBIDDEN` unless a more specific code applies.
 
@@ -230,3 +231,4 @@ This document is informative for:
 - Milestone 1 structure seeded by planner/reviewer agent.
 - Milestone 1 baseline completed with legal transition matrix, pause taxonomy, and event/API/DB consistency requirements.
 - Reviewed during final planner/reviewer reconciliation; no additional state-transition changes required for M1 approval.
+- **Milestone 5:** Reconciled M3 D1 — `paused -> queued` allowed for `POST /api/application-runs/{run_id}/resume` (re-queue for worker); updated matrix and `paused` transition list; cross-linked [API Contracts](../api/API_CONTRACTS.md).

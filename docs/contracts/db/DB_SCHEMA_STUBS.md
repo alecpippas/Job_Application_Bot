@@ -6,7 +6,7 @@ Define the canonical Postgres schema stubs for Milestone 1 so backend, runtime, 
 
 ## Status
 
-- Current status: `Approved (Milestone 1 + M2.1 discovery-intent extension)`
+- Current status: `Approved (Milestone 1 + M2.1 discovery-intent extension + Milestone 5 domain_pacing_state)`
 - Primary drafting owner: backend/data agent
 - Reconciliation owner: planner/reviewer agent
 
@@ -277,6 +277,15 @@ All externally sourced entities SHOULD include:
 - Notable uniqueness: unique (`domain`)
 - Related contracts: runtime pacing and safety behavior
 
+#### `domain_pacing_state`
+
+- Purpose: per-host outbound pacing cursor (Milestone 5) — last fetch timestamp to enforce `domain_policies.min_delay_ms` and related limits; complements `domain_policies`.
+- PK: `domain` (host key string; same namespace as `domain_policies.domain`)
+- Required columns: `last_request_at`
+- Status field: none
+- Notable uniqueness: primary key (`domain`)
+- Related contracts: discovery pacing (`RATE_LIMIT_DOMAIN_THROTTLED`), [Error Codes](../errors/ERROR_CODES.md)
+
 ## Baseline FK Integrity Rules
 
 - Deleting a `profiles` row is out of scope for M1 and should be blocked once dependent rows exist.
@@ -297,3 +306,4 @@ All externally sourced entities SHOULD include:
 - Milestone 1 baseline schema stubs completed with canonical table definitions and constraints.
 - Final planner/reviewer reconciliation added `discovery_runs` persistence required for the approved discovery progress API.
 - **M2.1:** Extended `discovery_runs` for intent snapshots and multi-stage progress; added `discovery_targets` and `resolved_boards` for employer-level and board-level resolution audit (see [MILESTONE_2_1](../../milestones/MILESTONE_2_1.md)).
+- **M5:** Added `domain_pacing_state` for per-host discovery pacing (see [MILESTONE_5](../../milestones/MILESTONE_5.md)).

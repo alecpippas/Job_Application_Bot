@@ -6,7 +6,7 @@ Define the public local API surface between the Python backend and the local ope
 
 ## Status
 
-- Current status: `Approved (Milestone 1 + M2.1 discovery-intent revision)`
+- Current status: `Approved (Milestone 1 + M2.1 discovery-intent revision + Milestone 5 resume semantics)`
 - Primary drafting owner: backend/data agent
 - Review partner: frontend agent
 - Reconciliation owner: planner/reviewer agent
@@ -362,6 +362,7 @@ Rules:
 - Purpose: resume paused run.
 - Request fields: optional `manual_resolution_note`.
 - Success `202 data`: `run_id`, `status`.
+- **Resume `status` (normative):** On success, `status` is typically `queued` — the control plane clears `pause_reason` and re-queues the run for the worker; the worker then performs `queued` → `running`. Clients MUST treat `queued` immediately after resume as an expected handoff, not a failure. See [Application State Machine](../runtime/APPLICATION_STATE_MACHINE.md) (`paused` → `queued`).
 - Errors: `RUN_NOT_FOUND`, `RUN_TRANSITION_FORBIDDEN`, `MANUAL_TASKS_UNRESOLVED`.
 
 #### `POST /api/application-runs/{run_id}/cancel`
@@ -472,3 +473,4 @@ Rules:
 - Final planner/reviewer reconciliation aligned run/resource shapes, pagination, discovery progress, manual-task APIs, validation details, and stream projection rules.
 - **M2.1:** Replaced env-scalar discovery configuration with **intent-driven** `POST /api/discovery-runs` body; extended `DiscoveryRun` progress fields; deprecated legacy `sources`/`max_jobs` request shape; added discovery errors per [Error Codes](../errors/ERROR_CODES.md).
 - **M4:** Informative deployment note for artifact `download_url` behind reverse proxies and `JOB_BOT_PUBLIC_BASE_URL`.
+- **M5:** Normative `POST .../resume` success `status` semantics (`queued` re-queue) aligned with [Application State Machine](../runtime/APPLICATION_STATE_MACHINE.md) M3 D1 reconciliation.

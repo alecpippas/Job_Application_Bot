@@ -14,11 +14,13 @@ Out of scope for M5: Milestone 6 (outreach, adaptive learning, broader portal co
 
 ## Status
 
-- Current status: **`Not started`**
+- Current status: **`Accepted (M5 closeout)`**
 - Milestone owner: **planner/reviewer agent** (this document, contract reconciliation when scope touches `docs/contracts/`, acceptance)
 - Execution lead: **infra/QA agent** (`infra/`, `tests/`, CI workflows, backup/restore scripts, test matrix)
 
 **Prerequisite:** [Milestone 4](MILESTONE_4.md) is **`Accepted (M4 closeout)`**.
+
+**Closeout verdict:** Core Milestone 5 deliverables are **implemented and contract-reconciled** (observability, pacing, backup/restore, test matrix + opt-in CI, governance docs). **Deferred follow-ups** (optional enum, deeper SSE client UX, full worker e2e in default CI) are documented under [Reconciliation outcomes at closeout](#reconciliation-outcomes-at-closeout) and do not block acceptance.
 
 ## Primary Owners
 
@@ -65,8 +67,8 @@ These are the normative sources for planning, implementation, and acceptance rev
 | [infra/README.md](../../infra/README.md) | Compose, migrations, smoke scripts, M4 UI build notes |
 | [infra/PLAYWRIGHT_CI.md](../../infra/PLAYWRIGHT_CI.md) | Playwright install parity (local vs CI) |
 | [.github/workflows/ci.yml](../../.github/workflows/ci.yml) | Current CI jobs: `frontend` (`npm ci` + `npm run build`), `test` (Postgres service, migrations, `pytest tests/`, `infra/smoke_m3_playwright.py`) |
-| [.cursor/rules/README.md](../../.cursor/rules/README.md) | Rules index — **currently placeholder**; M5 should replace with concrete entries |
-| [docs/agent-runtime/SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md) | Skills/hooks plan — **currently placeholder**; M5 should define actionable next steps |
+| [.cursor/rules/README.md](../../.cursor/rules/README.md) | Rules index + [contract-and-ownership.md](../../.cursor/rules/contract-and-ownership.md) |
+| [docs/agent-runtime/SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md) | Skills/hooks plan (M5 baseline) |
 
 ## Current repo baseline *(integration reality)*
 
@@ -78,7 +80,7 @@ Use this as the **starting point** for M5 work (avoid re-planning what already e
 | **Events store** | Run events persisted in **Postgres** (`run_events` per [infra/README.md](../../infra/README.md)); backup/restore scripts should target Postgres + artifact filesystem paths |
 | **Default pytest** | [`tests/conftest.py`](../../tests/conftest.py) **stubs** the background worker unless `JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1` — integration tests that need a real worker must be opt-in and documented |
 | **Smokes** | `infra/smoke_m2.py`, `infra/smoke_m3_playwright.py`, optional `infra/smoke_m4_api.py` (see [infra/README.md](../../infra/README.md)) |
-| **Rules / skills docs** | [`.cursor/rules/README.md`](../../.cursor/rules/README.md) and [SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md) are placeholders |
+| **Rules / skills docs** | [`.cursor/rules/`](../../.cursor/rules/) + [SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md); see [FILE_OWNERSHIP.md](../ownership/FILE_OWNERSHIP.md) |
 
 ## Carried forward from Milestone 3 and 4 *(inputs to M5)*
 
@@ -193,23 +195,44 @@ This avoids **flaky CI** from live internet while still meeting recovery goals.
 
 **Escalate early:** new persisted tables for metrics/policy; new public API routes; any change to default pytest worker stub behavior affecting all PRs.
 
-## Reconciliation outcomes at closeout *(template)*
+## Reconciliation outcomes at closeout
 
-*Complete at M5 acceptance by planner/reviewer. Attach evidence (PR links, job names, doc sections).*
+*Planner/reviewer pass: 2026-04-16. Evidence: implementation in `backend/core/correlation.py`, `backend/core/logging_config.py`, `backend/api/main.py`; `backend/discovery/pacing.py`, `backend/discovery/pipeline.py`; `infra/backup_postgres.py`, `infra/restore_postgres.py`, `infra/backup_artifacts.py`, `infra/README.md`, `infra/TEST_MATRIX.md`, `infra/smoke_m5_paths.py`; `.github/workflows/ci.yml` (`integration_opt_in`); `tests/test_integration_recovery_m5.py`, `tests/test_integration_worker_opt_in.py`.*
 
 | Area | Verdict | Notes / evidence |
 | --- | --- | --- |
-| Logging / correlation / redaction | TBD | |
-| Events + artifacts debuggability | TBD | |
-| Integration & recovery tests | TBD | Include test matrix tier (default vs opt-in) |
-| Pacing / cooldown / `RATE_LIMIT_*` mapping | TBD | |
-| Backup / restore (Postgres + artifacts) | TBD | |
-| SSE / stream reliability | TBD | Link contract sections if updated |
-| M3 D1 (`resume` → `queued`) | TBD | Amended contract **or** code aligned to matrix |
-| M4 follow-ups (`resolution_type`, SSE notes) | TBD | Done / deferred with rationale |
-| Rules & skills/hooks docs | TBD | |
-| `FILE_OWNERSHIP.md` updates for rules paths | TBD | |
-| Contract drift review | TBD | vs `docs/contracts/README.md` status |
+| Logging / correlation / redaction | **Pass** | `request_id` middleware + `ContextVar`s (`backend/core/correlation.py`); JSON or plain format with `request_id` / `run_id` / `discovery_run_id` (`backend/core/logging_config.py`, `SecretRedactingFilter`); `configure_logging` in app lifespan. |
+| Events + artifacts debuggability | **Pass** | Recovery tests assert persisted `run_events` replay (`tests/test_integration_recovery_m5.py`); `JOB_BOT_ARTIFACT_DIR` documented in `infra/README.md`. |
+| Integration & recovery tests | **Pass** | Default CI: `tests/test_integration_recovery_m5.py`. Opt-in: `workflow_dispatch` job `integration_opt_in` → `tests/test_integration_worker_opt_in.py` with `JOB_BOT_ENABLE_RUNTIME_WORKER_IN_TESTS=1` (`infra/TEST_MATRIX.md`). |
+| Pacing / cooldown / `RATE_LIMIT_*` mapping | **Pass** | Discovery cooldown + domain pacing (`backend/discovery/pipeline.py`, `backend/discovery/pacing.py`, `domain_pacing_state` migration); codes `RATE_LIMIT_DISCOVERY_COOLDOWN`, `RATE_LIMIT_DOMAIN_THROTTLED`; settings `discovery_cooldown_seconds`, `domain_pacing_enabled`. |
+| Backup / restore (Postgres + artifacts) | **Pass** | `infra/backup_postgres.py`, `infra/restore_postgres.py`, `infra/backup_artifacts.py`, runbook § *Backup and restore* in `infra/README.md`. |
+| SSE / stream reliability | **Partial** | Contracts: `retry: 3000`, `Last-Event-ID` ([API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md) § stream). Frontend uses `EventSource` + reconnect by spec (`frontend/src/hooks/useRunEventStream.ts`). **Deferred:** custom backoff UX, richer `STREAM_*` surfacing in UI — optional later milestone. |
+| M3 D1 (`resume` → `queued`) | **Pass** | **Reconciled in contracts:** `paused` → `queued` allowed for control-plane resume; [APPLICATION_STATE_MACHINE.md](../contracts/runtime/APPLICATION_STATE_MACHINE.md) matrix + [API_CONTRACTS.md](../contracts/api/API_CONTRACTS.md) `POST .../resume` normative `status` text. Tests: `test_post_resume_from_paused_requeues_run_documented_d1_surface`. |
+| M4 follow-ups (`resolution_type`, SSE notes) | **Deferred** | `resolution_type` remains a free-form request field in API contracts; enum is optional future. SSE: see partial row above. |
+| Rules & skills/hooks docs | **Pass** | [`.cursor/rules/README.md`](../../.cursor/rules/README.md), [contract-and-ownership.md](../../.cursor/rules/contract-and-ownership.md), [SKILLS_AND_HOOKS.md](../agent-runtime/SKILLS_AND_HOOKS.md), [`.cursor/skills/README.md`](../../.cursor/skills/README.md). |
+| `FILE_OWNERSHIP.md` updates for rules paths | **Pass** | Planner-owned `docs/agent-runtime/`, `.cursor/rules/`, `.cursor/skills/` added ([FILE_OWNERSHIP.md](../ownership/FILE_OWNERSHIP.md)). |
+| Contract drift review | **Pass** | [docs/contracts/README.md](../contracts/README.md) status updated; `DB_SCHEMA_STUBS.md` includes `domain_pacing_state`; D1 drift closed. |
+
+### Deferred follow-ups (non-blocking)
+
+| Item | Rationale |
+| --- | --- |
+| `resolution_type` enum | Optional product tightening; coordinate API + frontend when needed. |
+| Default CI: full `demo_apply.html` worker loop | Risk/flake tradeoff; `TEST_MATRIX.md` keeps worker-heavy paths opt-in or manual. |
+| Automated process-restart recovery test | No stable public-only hook in tests-only scope; manual/scripted evidence acceptable per matrix. |
+| Keyset event cursors at scale | Deferred from M2/M3; revisit if replay performance requires it. |
+
+## Acceptance criteria evaluation *(M5 closeout)*
+
+| Criterion | Result | Notes |
+| --- | --- | --- |
+| Failure modes — reproduce, diagnose, resume | **Pass** | API-level recovery + cancel + resume path covered in tests; live portals out of default CI per matrix. |
+| Evidence — logs + events + artifacts | **Pass** | Correlation logging + redaction; event replay tests; artifact dir in runbook. |
+| Pacing — throttling / cooldown | **Pass** | Discovery + domain pacing wired to `RATE_LIMIT_*` families. |
+| Data — backup/restore script-backed | **Pass** | Postgres + tarball scripts and `infra/README.md`. |
+| Governance — rules + skills | **Pass** | Non-placeholder rules index + skills/hooks doc; ownership updated. |
+| Contracts — D1 not implicit | **Pass** | State machine + API contracts amended; `DB_SCHEMA_STUBS` updated for pacing table. |
+| Ownership | **Pass** | `FILE_OWNERSHIP.md` reflects planner-owned governance paths. |
 
 ## Related milestones
 
@@ -220,3 +243,4 @@ This avoids **flaky CI** from live internet while still meeting recovery goals.
 
 - Seeded by planner/reviewer agent for M5 kickoff: purpose, owners, dependencies, deliverables, acceptance criteria, handoffs, closeout template.
 - **Finalized for execution:** master plan alignment; [current repo baseline](#current-repo-baseline) (CI, Postgres events, worker stub); explicit M3/M4 carryover table; concrete deliverables; test matrix policy; ownership/conflict flags; expanded closeout template; governance/FILE_OWNERSHIP gap called out.
+- **M5 closeout:** Status `Accepted (M5 closeout)`; planner reconciliation of D1 in `APPLICATION_STATE_MACHINE.md` + `API_CONTRACTS.md`; `DB_SCHEMA_STUBS.md` (`domain_pacing_state`); `docs/contracts/README.md` index; `.cursor/rules/` + `SKILLS_AND_HOOKS.md` + `FILE_OWNERSHIP.md`; filled reconciliation and acceptance tables; master plan todo `milestone-5` completed.

@@ -10,8 +10,8 @@ Authoritative documentation for build-agent contracts and runtime/application co
 
 ## Status
 
-- Current status: `Approved (Milestone 1 + M2.1 discovery-intent revision + M4 operator-UI reconciliation)`
-- This index and the linked docs reflect Milestone 1 reconciliation plus post–M2 discovery contract updates and Milestone 4 planner notes (artifact URLs, framework error mapping).
+- Current status: `Approved (Milestone 1 + M2.1 discovery-intent revision + M4 operator-UI reconciliation + Milestone 5 observability/resume/pacing reconciliation)`
+- This index and the linked docs reflect Milestone 1 reconciliation plus post–M2 discovery contract updates, Milestone 4 planner notes, and Milestone 5 updates (resume/`queued` semantics, `domain_pacing_state` stub, governance cross-links).
 
 ## Scope
 
@@ -64,6 +64,7 @@ This folder owns the normative contract documentation for:
 
 ## Change Log
 
+- **M5 closeout:** Planner reconciliation — `APPLICATION_STATE_MACHINE.md` + `API_CONTRACTS.md` (M3 D1 / `paused` → `queued` on resume); `DB_SCHEMA_STUBS.md` (`domain_pacing_state`); index status updated.
 - **M4 closeout:** Milestone 4 accepted; index status line updated to reflect M4 reconciliation.
 - **M4:** Planner reconciliation: `ERROR_CODES.md` (framework 404 / `SYSTEM_INTERNAL_ERROR` behavior), `API_CONTRACTS.md` (artifact `download_url` behind proxies), `FILE_OWNERSHIP.md` (`backend/discovery/` under backend/data).
 - Initial Milestone 1 seeding structure added by planner/reviewer agent.

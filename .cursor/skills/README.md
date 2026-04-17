@@ -1,10 +1,8 @@
-# Cursor Skills Placeholder
+# Cursor skills (Job Application Bot)
 
-This directory is reserved for project-specific skills and hooks.
+This directory is for **repository-scoped** Cursor skills (packaged instructions for agents) when you add them.
 
-Planned skills:
+- **Normative plan** for skills vs hooks vs CI: [docs/agent-runtime/SKILLS_AND_HOOKS.md](../../docs/agent-runtime/SKILLS_AND_HOOKS.md).
+- **Governance rules** for agents: [../rules/README.md](../rules/README.md).
 
-- backend contract updater
-- runtime state machine validator
-- frontend API contract sync checker
-- infra smoke-test orchestrator
+When adding a skill file, document it here so contributors know which automation is active.
